@@ -1,0 +1,15 @@
+name: Tests
+on:
+  push:
+    paths: ['check/**', '.github/workflows/**']
+  pull_request:
+    paths: ['check/**', '.github/workflows/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test check/*.test.mjs

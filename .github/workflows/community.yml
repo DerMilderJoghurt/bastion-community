@@ -1,0 +1,46 @@
+name: Community
+# Nimmt Einträge und Wünsche aus Issues an. Kein Text aus einem Issue kommt in eine Befehlszeile, der Lauf liest ihn nur über die Schnittstelle.
+on:
+  issues:
+    types: [opened, edited, closed, reopened, deleted, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+  schedule:
+    # Einmal in der Stunde alles, damit auch Daumen hoch und Nachzügler zählen.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: community
+  cancel-in-progress: false
+
+jobs:
+  abgleich:
+    # Eigene Kommentare und Etiketten lösen keinen neuen Lauf aus.
+    if: github.actor != 'github-actions[bot]' && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Abgleichen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event.action == 'deleted' }}
+        run: node check/run.mjs
+      - name: Speichern
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A -- index.json wishes.json state.json
+          for d in entries versions; do if [ -d "$d" ] || git ls-files --error-unmatch "$d" >/dev/null 2>&1; then git add -A -- "$d"; fi; done
+          # Nur die Uhrzeit des Laufs ist keine Änderung.
+          if git diff --cached --quiet -- index.json wishes.json entries versions && [ -z "$(git diff --cached -- state.json | grep '^[+-] ' | grep -v '"since"')" ]; then exit 0; fi
+          git commit -q -m 'Einträge abgeglichen'
+          git push || { git pull --rebase && git push; }

@@ -1,2 +1,42 @@
-# bastion-community
-Skripte, Workflows und Vorlagen für Bastion RMM, geteilt von der Community
+# Bastion Community
+
+Skripte, Workflows, Jobs, Checks, Vorlagen und mehr für [Bastion RMM](https://github.com/DerMilderJoghurt/bastion-rmm), geteilt von allen, die es benutzen.
+
+**Hier prüft niemand von Hand.** Jeder mit einem GitHub-Konto kann etwas teilen, und es ist sofort da. Sieh dir einen Eintrag ganz an, bevor du ihn übernimmst. Bastion zeigt dir dafür den ganzen Inhalt, schaltet Neues zuerst aus und lässt fremde Skripte erst nach deiner Freigabe laufen.
+
+## Suchen und übernehmen
+
+In Bastion links auf **Community**. Dafür brauchst du kein Konto. Gibt es später eine neue Fassung, zeigt Bastion sie an und vergleicht sie mit deiner. Von selbst übernimmt es nie etwas.
+
+## Teilen
+
+In Bastion auf **Community → Teilen**. Dafür verbindet dein Admin unter **Einstellungen → Community** ein GitHub-Konto. Bastion entfernt vorher Namen, Adressen und Zugangsdaten und zeigt dir, was hinausgeht.
+
+- Jeder Eintrag ist hier ein Issue. Ein Workflow prüft ihn und legt ihn als Datei ab.
+- Ändern und zurückziehen kann einen Eintrag nur das Konto, das ihn geteilt hat. Am besten aus Bastion heraus, dann bekommt er eine neue Fassung.
+- Kennwörter und Schlüssel lehnt der Workflow ab. Gefährliche Befehle bekommen einen Hinweis.
+
+**Alles hier ist öffentlich.** Kundendaten, Namen, interne Adressen und Kennwörter gehören nicht hinein. Das gilt auch für Bilder und Kommentare.
+
+## Wünsche und Fehler
+
+In Bastion auf **Community → Wunsch oder Fehler melden**. Ein Daumen hoch an einem vorhandenen Eintrag hilft mehr als ein zweiter. Der Stand (offen, geplant, fertig) steht auch in Bastion.
+
+## Einen Eintrag melden
+
+In Bastion am Eintrag auf **Melden**. Melden ihn drei verschiedene Konten, blendet der Workflow ihn aus.
+
+## Lizenz
+
+Was du teilst, gibst du unter [CC0 1.0](LICENSE) frei: Jeder darf es benutzen, ändern und weitergeben. Teile nur, was du selbst gemacht hast oder veröffentlichen darfst.
+
+## Aufbau
+
+| Pfad | Inhalt |
+|---|---|
+| `entries/<Konto-Id>/<Eintrag>.json` | die neueste Fassung |
+| `versions/<Konto-Id>/<Eintrag>/<Nummer>.json` | alle Fassungen, höchstens die letzten 30 |
+| `index.json`, `wishes.json` | Verzeichnisse, die Bastion liest |
+| `check/` | die Prüfung und ihre Tests |
+
+Diese Dateien schreibt nur der Workflow. Pull Requests mit Einträgen nehmen wir nicht an.
