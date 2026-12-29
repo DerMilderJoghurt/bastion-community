@@ -1,4 +1,48 @@
 {
  "about": "Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.",
- "entries": []
+ "entries": [
+  {
+   "key": "163208385/01a2c23f-22ca-7e76-818c-9b271c8ee27a",
+   "id": "01a2c23f-22ca-7e76-818c-9b271c8ee27a",
+   "kind": "script",
+   "name": "Play m3u",
+   "description": "This PowerShell script plays the given playlist (in .M3U file format)",
+   "vendor": "",
+   "systems": [
+    "windows"
+   ],
+   "tags": [],
+   "category": "services",
+   "suggested": "",
+   "author": "DerMilderJoghurt",
+   "authorId": 163208385,
+   "version": 1,
+   "hash": "54b674cc8cc2ca1f5d18837a14b11f18db2d37305d8019e0456d97eef3225946",
+   "bastion": "0.112.0",
+   "news": "",
+   "issue": 9,
+   "created": "2026-12-29T14:41:00.670Z",
+   "changed": "2026-12-29T14:41:00.670Z",
+   "up": 0,
+   "works": [],
+   "versions": [
+    {
+     "number": 1,
+     "at": "2026-12-29T14:41:00.670Z",
+     "news": "",
+     "hash": "54b674cc8cc2ca1f5d18837a14b11f18db2d37305d8019e0456d97eef3225946",
+     "bastion": "0.112.0"
+    }
+   ],
+   "parts": [],
+   "reports": 0,
+   "sent": "187d0b8b0a468cdbed07b7dc266a813edf3a9f2a877ccfd9007ff1408b4cbaa1",
+   "risky": false,
+   "risks": [],
+   "pinned": false,
+   "checked": "",
+   "same": "77693e71f7824315e0fc45e4e5a1dbcb0b043ce3391a4343c06cbc20bb8d09fe",
+   "base": "77693e71f7824315e0fc45e4e5a1dbcb0b043ce3391a4343c06cbc20bb8d09fe"
+  }
+ ]
 }
