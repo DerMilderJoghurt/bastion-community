@@ -1,42 +1,4 @@
 {
  "about": "Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.",
- "entries": [
-  {
-   "key": "163208385/d1ce4c8a-451b-8f2d-a3f9-05dbd1140ec4",
-   "id": "d1ce4c8a-451b-8f2d-a3f9-05dbd1140ec4",
-   "kind": "script",
-   "name": "List apps",
-   "description": "This PowerShell script lists the installed applications (from Windows Store, or Snap Store).\n\nQuelle: https://github.com/fleschutz/PowerShell/blob/main/scripts/list-apps.ps1",
-   "vendor": "",
-   "systems": [
-    "windows"
-   ],
-   "tags": [],
-   "author": "DerMilderJoghurt",
-   "authorId": 163208385,
-   "version": 1,
-   "hash": "7ddd917e7ffbc0b2034b7f606321d14e685a399983fe517349b44d9b6643db68",
-   "bastion": "0.111.0",
-   "news": "",
-   "issue": 2,
-   "created": "2026-12-29T10:09:36.011Z",
-   "changed": "2026-12-29T10:09:36.011Z",
-   "up": 0,
-   "works": [],
-   "versions": [
-    {
-     "number": 1,
-     "at": "2026-12-29T10:09:36.011Z",
-     "news": "",
-     "hash": "7ddd917e7ffbc0b2034b7f606321d14e685a399983fe517349b44d9b6643db68",
-     "bastion": "0.111.0"
-    }
-   ],
-   "parts": [],
-   "reports": 0,
-   "sent": "6d88c985117a4ccca9aaafc25896abba5b3e3265fb89e91df4ab541ef5b57f5c",
-   "risky": false,
-   "same": "6d88c985117a4ccca9aaafc25896abba5b3e3265fb89e91df4ab541ef5b57f5c"
-  }
- ]
+ "entries": []
 }
