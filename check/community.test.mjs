@@ -56,7 +56,7 @@ test('Niemand entfernt oder benennt einen fremden Eintrag um', async () => {
 
 test('Kein Eintrag kommt an Workflow, Prüfung oder andere Dateien', async () => {
     for (const id of ['../../.github/workflows/community', '.github/workflows/community.yml', '../101/' + Id(1), Id(1) + '/../../x', 'state', '']) {
-        const w = world(), i = w.add(Ben, body(content(id))); await w.run(); assert.deepEqual([...w.store.keys()].sort(), ['index.json', 'state.json', 'wishes.json'], id); assert.ok(w.labels(i).includes('abgelehnt'));
+        const w = world(), i = w.add(Ben, body(content(id))); await w.run(); assert.deepEqual([...w.store.keys()].sort(), ['index.json', 'notice.json', 'state.json', 'wishes.json'], id); assert.ok(w.labels(i).includes('abgelehnt'));
     }
     const w = world(); w.add({ id: '../x', login: 'x' }, body(content(Id(1)))); await w.run(); assert.deepEqual(w.entryFiles(), []);
 });
@@ -163,4 +163,14 @@ test('Kategorien: Liste, Vorschlag und was im Verzeichnis steht', async () => {
     w.say(i, Owner, '<!-- bastion:adjust {"category":"backup"} -->'); await go(); assert.deepEqual(at(1), ['backup', '']); assert.equal(w.index()[0].name, backup.name); i.body = of(1, 'services', { news: 'neu' }); await go(); assert.deepEqual(at(1), ['backup', '']);
     // Einträge aus der Zeit davor bekommen das Feld ohne neue Fassung.
     const old = JSON.parse(w.store.get('index.json')); for (const e of old.entries) { delete e.category; delete e.suggested; } w.store.set('index.json', JSON.stringify(old)); await w.run(true, 900); assert.deepEqual(at(2), ['backup', '']); assert.equal(w.index()[1].version, 1);
+});
+
+test('Empfohlen, geprüft und Ankündigung kommen nur vom Besitzer', async () => {
+    const w = world(), i = w.add(Anna, body(content(Id(1), { content: { definition: { script: 'iex $x' } } }))), go = () => w.run(false, 900), at = () => { const [e] = w.index(); return [e.pinned, !!e.checked, e.version]; }, mark = (n, v) => `<!-- bastion:${n} ${JSON.stringify(v)} -->`;
+    await go(); assert.deepEqual(at(), [false, false, 1]); assert.deepEqual(w.index()[0].risks, ['führt Text als Befehl aus']); assert.equal(JSON.parse(w.store.get('notice.json')).text, '');
+    const { base } = w.index()[0]; w.say(i, Ben, mark('checked', { base })); await go(); assert.deepEqual(at(), [false, false, 1]); w.say(i, Owner, mark('checked', { base })); i.labels.push({ name: 'empfohlen' }); await go(); assert.deepEqual(at(), [true, true, 1]);
+    // Eigene Angaben ändern am Inhalt nichts, eine neue Fassung des Verfassers schon.
+    w.say(i, Owner, mark('adjust', { name: 'Anders' })); await go(); assert.deepEqual(at(), [true, true, 2]); i.body = body(content(Id(1), { content: { definition: { script: 'iex $y' } } })); await go(); assert.deepEqual(at(), [true, false, 3]); w.comments.set(1, w.comments.get(1).filter(c => !c.body.includes('checked'))); i.labels = []; await go(); assert.deepEqual(at(), [false, false, 3]);
+    const a = w.add(Owner, mark('admin', { muted: [] }), 'Verwaltung', { state: 'closed' }), notice = () => { const { text, until } = JSON.parse(w.store.get('notice.json')); return [text, until]; }; w.say(a, Ben, mark('notice', { text: 'Böse' })); await go(); assert.deepEqual(notice(), ['', '']);
+    w.say(a, Owner, mark('notice', { text: 'Neu: Kategorien', until: '2027-01-31' })); await go(); assert.deepEqual(notice(), ['Neu: Kategorien', '2027-01-31']); a.updated_at = '2026-01-01T00:00:00Z'; w.later(3600000 * 2); await go(); assert.deepEqual(notice(), ['Neu: Kategorien', '2027-01-31']); a.updated_at = new Date(w.now).toISOString(); w.say(a, Owner, mark('notice', { text: '' })); await go(); assert.deepEqual(notice(), ['', '']);
 });

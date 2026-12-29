@@ -43,6 +43,7 @@ Was du teilst, gibst du unter [CC0 1.0](LICENSE) frei: Jeder darf es benutzen, �
 | `entries/<Konto-Id>/<Eintrag>.json` | die neueste Fassung |
 | `versions/<Konto-Id>/<Eintrag>/<Nummer>.json` | alle Fassungen, höchstens die letzten 30 |
 | `index.json`, `wishes.json` | Verzeichnisse, die Bastion liest |
+| `notice.json` | Ankündigung für die Seite Community in Bastion |
 | `check/` | die Prüfung und ihre Tests |
 | `check/categories.json` | Kategorien für Skripte und die Wörter für den Vorschlag |
 

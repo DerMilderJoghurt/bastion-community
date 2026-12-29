@@ -13,7 +13,7 @@ export const Kinds = { script: 'Skript', workflow: 'Workflow', assignment: 'Zuwe
 const Systems = ['windows', 'linux', 'macos', 'opnsense', 'mikrotik', 'snmp'];
 const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, OwnerEntries = 5000, OwnerVersionsADay = 2000, KeepVersions = 30, MaxWishesADay = 5, Minute = 60_000, Hour = 60 * Minute, Day = 24 * Hour;
 const Guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, Hash = /^[0-9a-f]{64}$/;
-const Refused = 'abgelehnt', Locked = 'gesperrt', Reported = 'gemeldet', ClearsARun = 100, PartStart = /^<!-- bastion:part /;
+const Refused = 'abgelehnt', Locked = 'gesperrt', Reported = 'gemeldet', Pinned = 'empfohlen', ClearsARun = 100, PartStart = /^<!-- bastion:part /;
 /** Steht statt des Inhalts in einem zurückgezogenen Issue. */
 export const Withdrawn = 'Zurückgezogen. Der Inhalt wurde entfernt.';
 
@@ -45,7 +45,7 @@ function depth(node, level = 0) { if (level > 60) refuse('Der Inhalt ist zu tief
 
 /** Dieselbe Prüfung wie in Bastion: Kennwörter und Schlüssel verhindern die Annahme, der Rest ist nur ein Hinweis. */
 export function inspect(entry, patterns) {
-    const block_ = compile(patterns.block), warn = compile(patterns.warn), blocked = []; let risky = false;
+    const block_ = compile(patterns.block), warn = compile(patterns.warn), blocked = [], risks = new Set();
     const pieces = [[entry.name, entry.kind, { name: entry.name, description: entry.description, news: entry.news, tags: entry.tags, content: entry.content }], ...entry.parts.map(p => [p.name, p.kind, { name: p.name, description: p.description, content: p.content }])];
     for (const [name, kind, node] of pieces) for (const [path, text] of texts(node)) {
         // In Übersetzungen steht „Kennwort“ überall, dort zählen nur echte Schlüssel.
@@ -53,11 +53,11 @@ export function inspect(entry, patterns) {
         if (!words && SecretKey.test(leaf) && text.length > 2 && !['true', 'false', 'null'].includes(text) && !text.includes('{') && !text.startsWith('$')) blocked.push(`${name}, ${path}: sieht nach Kennwort oder Schlüssel aus`);
         text.split('\n').forEach((l, i) => {
             const hit = (words ? block_.slice(0, 2) : block_).find(p => p.pattern.test(l)); if (hit) blocked.push(`${name}, ${path}, Zeile ${i + 1}: ${hit.text}`);
-            if (!words && !risky && warn.some(p => p.pattern.test(l))) risky = true;
+            if (!words) for (const p of warn) if (!risks.has(p.text) && p.pattern.test(l)) risks.add(p.text);
         });
-        if (blocked.length > 20) return { blocked, risky };
+        if (blocked.length > 20) break;
     }
-    return { blocked, risky };
+    return { blocked, risky: risks.size > 0, risks: [...risks] };
 }
 
 /** Baut den Eintrag aus bekannten Angaben neu auf. Was hier nicht steht, kommt nicht in die Datei. */
@@ -116,7 +116,8 @@ function voices(issue, comments, muted) {
 }
 
 /** Angaben, die der Besitzer des Repositorys über die des Verfassers legt. Es gilt sein letzter Kommentar dieser Art. */
-const override = (comments, owner) => owner > 0 ? comments.filter(c => c.user?.id === owner).map(c => marker(c.body, 'adjust', 20_000)).filter(Boolean).at(-1) : null;
+const ownWord = (comments, owner, name) => owner > 0 ? comments.filter(c => c.user?.id === owner).map(c => { const v = marker(c.body, name, 20_000); return v && { ...v, at: c.created_at }; }).filter(Boolean).at(-1) : null;
+const override = (comments, owner) => ownWord(comments, owner, 'adjust');
 function adjust(raw, comments, owner) {
     const over = isObject(raw) ? override(comments, owner) : null; if (!over) return raw;
     const next = { ...raw }; for (const k of ['name', 'description', 'vendor']) if (typeof over[k] === 'string' && (k !== 'name' || line(over.name, 120))) next[k] = over[k];
@@ -160,6 +161,8 @@ export async function run({ github, files, patterns, categories, now = Date.now(
     const admin = all.find(i => owner > 0 && i.user.id === owner && marker(i.body, 'admin', 20_000)), ids = admin ? [...new Set((marker(admin.body, 'admin', 20_000).muted ?? []).filter(n => Number.isSafeInteger(n) && n > 0 && n !== owner))].sort((a, b) => a - b) : full ? [] : state.muted;
     if (JSON.stringify(ids) !== JSON.stringify(state.muted)) { state.muted = ids; if (!full) { full = true; all = await list(null); } }
     const muted = new Set(state.muted);
+    // Eine Ankündigung steht als Kommentar im selben Issue.
+    if (admin) { const n = ownWord(admin.comments > 0 ? await github.comments(admin.number) : [], owner, 'notice'); state.notice = n && block(n.text, 1000) ? { text: block(n.text, 1000), at: n.at, until: /^\d{4}-\d\d-\d\d$/.test(n.until) ? n.until : '' } : null; } else if (full) state.notice = null;
     let cleared = 0;
     for (const issue of all) {
         const entry = marker(issue.body, 'entry'), wish = marker(issue.body, 'wish');
@@ -175,6 +178,7 @@ export async function run({ github, files, patterns, categories, now = Date.now(
     const write = (path, value) => { const text = JSON.stringify(value, null, 1) + '\n'; if (files.read(path) !== text) files.write(path, text); };
     write('index.json', { about: 'Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.', entries: [...index.values()].sort((a, b) => a.issue - b.issue) });
     write('wishes.json', { about: 'Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.', wishes: [...wishes.values()].sort((a, b) => a.issue - b.issue) });
+    write('notice.json', { about: 'Ankündigung für die Seite Community in Bastion. until = letzter Tag, leer = ohne Ende. Schreibt nur der Workflow.', ...(state.notice ?? { text: '', at: '', until: '' }) });
     write('state.json', state);
     return { entries: index.size, wishes: wishes.size };
 
@@ -199,10 +203,12 @@ export async function run({ github, files, patterns, categories, now = Date.now(
         if (old && old.kind !== next.kind) refuse('Die Art eines Eintrags lässt sich nicht ändern. Teile ihn neu.');
         // Was die Liste nicht kennt, zum Beispiel aus älteren Versionen von Bastion, wird „other“, also Sonstiges. Hat der Besitzer des Repositorys die Kategorie bestimmt, gibt es keinen Hinweis mehr.
         const script = next.kind === 'script', about = { ...next, script: script && isObject(next.content.definition) ? block(next.content.definition.script, 200_000) : '' }, category = script ? categoryOf(next.content.category, categories) ?? 'other' : '', suggested = script && typeof override(comments, owner)?.category !== 'string' ? suggest(about, categories, category) : '';
-        const { blocked, risky } = inspect(next, patterns);
+        // Empfohlen und geprüft bestimmt nur, wem das Repository gehört. Geprüft gilt dem Inhalt: Schickt der Verfasser einen anderen, fällt es weg.
+        const pinned = labels.has(Pinned), approval = ownWord(comments, owner, 'checked');
+        const { blocked, risky, risks } = inspect(next, patterns);
         if (blocked.length) { await turnDown(issue, `Darin steht etwas, das nicht öffentlich sein darf:\n${blocked.slice(0, 10).map(b => '- ' + b.replace(/[`<>@#]/g, ' ')).join('\n')}\n\nAlte Fassungen eines Issues bleiben auf GitHub sichtbar. War es echt, ändere das Kennwort oder den Schlüssel.`); await github.blank(issue.number); return; }
         const print = e => sha(JSON.stringify({ ...e, news: '', bastion: '' })), same = print(next), base = print(plain), sent = Hash.test(meta.hash ?? '') ? meta.hash : '';
-        if (old && old.same === same) { old.base ??= base; old.sent = sent; Object.assign(old, { category, suggested }); delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
+        if (old && old.same === same) { old.base ??= base; old.sent = sent; Object.assign(old, { category, suggested, risky, risks, pinned, checked: old.base === approval?.base ? approval.at : '' }); delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
         const hidden = state.hidden[issue.number], back = !old && hidden?.same === same && hidden.key === key ? hidden : null, adjusted = old?.base === base;
         const mine = [...index.values()].filter(e => e.authorId === author), [most, daily] = author === owner ? [OwnerEntries, OwnerVersionsADay] : [MaxEntries, MaxVersionsADay]; if (!old && mine.length >= most) refuse(`Mehr als ${most} Einträge je Konto gehen nicht.`);
         if (!back && !adjusted && mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= daily) refuse(`Mehr als ${daily} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
@@ -211,7 +217,7 @@ export async function run({ github, files, patterns, categories, now = Date.now(
         const number = back?.version ?? Math.max(old?.version ?? 0, state.numbers[key] ?? 0) + 1, at = back?.changed ?? new Date(now).toISOString(), text = JSON.stringify({ ...next, version: number }), hash = sha(text);
         files.write(`entries/${key}.json`, text); files.write(`versions/${key}/${number}.json`, text); state.numbers[key] = number; delete state.refused[issue.number]; delete state.hidden[issue.number];
         const versions = [{ number, at, news: next.news, hash, bastion: next.bastion }, ...(old?.versions ?? [])]; for (const v of versions.splice(KeepVersions)) files.remove(`versions/${key}/${v.number}.json`);
-        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, category, suggested, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, same, base });
+        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, category, suggested, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, risks, pinned, checked: base === approval?.base ? approval.at : '', same, base });
         log(`Issue ${issue.number}: ${next.kind} ${key}, Fassung ${number}`); await settle(issue, labels, Kinds[next.kind]);
     }
 

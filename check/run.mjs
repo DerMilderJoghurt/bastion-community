@@ -25,11 +25,11 @@ const github = {
 // Diese Etiketten setzt, wem das Repository gehört. Es muss sie geben, bevor er das zum ersten Mal tut.
 if (FULL === 'true') {
     const there = new Set((await pages('/labels')).map(l => l.name));
-    for (const [name, color, description] of [['gemeldet', 'd97706', 'Jemand hat diesen Eintrag gemeldet. Ohne das Etikett gilt es als erledigt.'], ['gesperrt', 'b91c1c', 'Ausgeblendet, steht nicht in der Community'], ['geplant', '2563eb', 'Wunsch oder Fehler: ist vorgesehen'], ['fertig', '15803d', 'Wunsch oder Fehler: ist erledigt']]) if (!there.has(name)) await call('POST', '/labels', { name, color, description });
+    for (const [name, color, description] of [['gemeldet', 'd97706', 'Jemand hat diesen Eintrag gemeldet. Ohne das Etikett gilt es als erledigt.'], ['gesperrt', 'b91c1c', 'Ausgeblendet, steht nicht in der Community'], ['empfohlen', '0d9488', 'Steht in Bastion ganz oben'], ['geplant', '2563eb', 'Wunsch oder Fehler: ist vorgesehen'], ['fertig', '15803d', 'Wunsch oder Fehler: ist erledigt']]) if (!there.has(name)) await call('POST', '/labels', { name, color, description });
 }
 /** Nur Ergebnisse des Laufs, nie der Lauf selbst. */
 function place(path) {
-    if (!/^(?:(?:index|wishes|state)\.json|entries\/\d+\/[0-9a-f-]{36}\.json|versions\/\d+\/[0-9a-f-]{36}\/\d+\.json)$/.test(path)) throw new Error(`Unerlaubter Pfad: ${path}`);
+    if (!/^(?:(?:index|wishes|state|notice)\.json|entries\/\d+\/[0-9a-f-]{36}\.json|versions\/\d+\/[0-9a-f-]{36}\/\d+\.json)$/.test(path)) throw new Error(`Unerlaubter Pfad: ${path}`);
     const full = resolve(root, path); if (!full.startsWith(root + sep)) throw new Error(`Unerlaubter Pfad: ${path}`); return full;
 }
 const files = {
