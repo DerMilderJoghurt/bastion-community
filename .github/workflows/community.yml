@@ -18,8 +18,8 @@ concurrency:
 
 jobs:
   abgleich:
-    # Eigene Kommentare und Etiketten lösen keinen neuen Lauf aus.
-    if: github.actor != 'github-actions[bot]' && !github.event.issue.pull_request
+    # Eigene Kommentare und Etiketten lösen keinen neuen Lauf aus, und was in der Verwaltung gelesen ist, geht ihn nichts an.
+    if: github.actor != 'github-actions[bot]' && !github.event.issue.pull_request && !startsWith(github.event.comment.body, '<!-- bastion:read ')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { Withdrawn, run, sha } from './community.mjs';
+import { Withdrawn, categoryOf, run, sha, suggest } from './community.mjs';
 
-const patterns = JSON.parse(readFileSync(new URL('./patterns.json', import.meta.url), 'utf8'));
+const patterns = JSON.parse(readFileSync(new URL('./patterns.json', import.meta.url), 'utf8')), categories = JSON.parse(readFileSync(new URL('./categories.json', import.meta.url), 'utf8')).categories;
 const Anna = { id: 101, login: 'anna' }, Ben = { id: 202, login: 'ben' }, Start = Date.parse('2026-12-29T10:00:00Z');
 const Id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const content = (id, more = {}) => ({ format: 'bastion-community', schema: 1, id, kind: 'script', name: 'Speicher prüfen', description: 'Zeigt volle Laufwerke.', vendor: '', systems: ['windows'], tags: ['server'], news: '', bastion: '0.111.0', content: { definition: { script: 'Get-Volume' } }, parts: [], ...more });
@@ -18,7 +18,7 @@ function world() {
         issues, comments, store, find, log, get now() { return now; }, later: ms => { now += ms; },
         add(user, text, title = 'x', more = {}) { const i = { number: issues.length + 1, user, title, body: text, state: 'open', labels: [], comments: 0, reactions: { '+1': 0 }, created_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString(), ...more }; issues.push(i); return i; },
         say(issue, user, text) { const list = comments.get(issue.number) ?? []; list.push({ id: ++said, user, body: text, created_at: new Date(now).toISOString() }); comments.set(issue.number, list); issue.comments = list.length; },
-        run: (full = false, owner = 0) => run({ patterns, now, full, owner, ownerName: owner ? 'chef' : '', log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
+        run: (full = false, owner = 0) => run({ patterns, categories, now, full, owner, ownerName: owner ? 'chef' : '', log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
             issues: async since => issues.filter(i => !since || i.updated_at >= since), comments: async n => comments.get(n) ?? [], label: async (n, l) => { find(n).labels.push({ name: l }); }, unlabel: async (n, l) => { find(n).labels = find(n).labels.filter(x => x.name !== l); },
             comment: async (n, t) => w.say(find(n), { id: 1, login: 'github-actions[bot]' }, t), close: async n => { find(n).state = 'closed'; }, blank: async (n, t = 'leer') => { find(n).body = t; }, uncomment: async id => { for (const [n, l] of comments) comments.set(n, l.filter(c => c.id !== id)); },
         } }),
@@ -151,4 +151,16 @@ test('Neue Wünsche und Fehler geben einmal Bescheid', async () => {
     const w = world(), go = () => w.run(false, 900), i = w.add(Ben, wish('wish'), '[Wunsch] Dunkel'), b = w.add(Anna, wish('bug'), '[Fehler] Hängt'), asked = x => (w.said(x).match(/@chef/g) ?? []).length; await go(); await go();
     assert.deepEqual([asked(i), asked(b)], [1, 1]); assert.match(w.said(i), /Neuer Wunsch/); assert.match(w.said(b), /Neuer Fehler/);
     i.labels.push({ name: 'gesperrt' }); await go(); assert.equal(w.wishes().length, 1); i.labels = i.labels.filter(l => l.name !== 'gesperrt'); await go(); assert.equal(w.wishes().length, 2); assert.equal(asked(i), 1);
+});
+
+test('Kategorien: Liste, Vorschlag und was im Verzeichnis steht', async () => {
+    const names = categories.flatMap(c => [c.key, c.de, c.en, ...c.aliases].map(n => n.toLowerCase())); for (const c of categories) { assert.match(c.key, /^[a-z0-9-]+$/); for (const w of c.words) assert.equal(w, w.toLowerCase().trim()); }
+    for (const n of names) assert.equal(categories.filter(c => [c.key, c.de, c.en, ...c.aliases].some(x => x.toLowerCase() === n)).length, 1, n); assert.equal(categories.at(-1).key, 'other');
+    const backup = { name: 'Backup prüfen', description: 'Meldet, wenn die letzte Sicherung zu alt ist.', tags: ['veeam'], script: 'Get-WBSummary' };
+    assert.equal(suggest(backup, categories), 'backup'); assert.equal(suggest(backup, categories, 'services'), 'backup'); assert.equal(suggest(backup, categories, 'backup'), ''); assert.equal(suggest({ name: 'Shopping Mapping' }, categories), ''); assert.equal(suggest({ name: 'Dienst neu starten', script: 'Restart-Service x' }, categories), 'services'); assert.equal(categoryOf(' sicherung ', categories), 'backup'); assert.equal(categoryOf('Meine Sachen', categories), null);
+    const w = world(), go = () => w.run(false, 900), at = n => { const e = w.index().find(e => e.issue === n); return [e.category, e.suggested]; }, of = (n, category, more = {}) => body(content(Id(n), { name: backup.name, description: backup.description, tags: backup.tags, content: { category, definition: { script: backup.script } }, ...more }));
+    const i = w.add(Anna, of(1, 'Dienste')); w.add(Anna, of(2, 'Datensicherung')); w.add(Anna, of(3, 'Meine Sachen')); w.add(Anna, body(content(Id(4), { kind: 'view', content: { category: 'backup' } }))); await go(); assert.deepEqual([1, 2, 3, 4].map(at), [['services', 'backup'], ['backup', ''], ['other', 'backup'], ['', '']]);
+    w.say(i, Owner, '<!-- bastion:adjust {"category":"backup"} -->'); await go(); assert.deepEqual(at(1), ['backup', '']); assert.equal(w.index()[0].name, backup.name); i.body = of(1, 'services', { news: 'neu' }); await go(); assert.deepEqual(at(1), ['backup', '']);
+    // Einträge aus der Zeit davor bekommen das Feld ohne neue Fassung.
+    const old = JSON.parse(w.store.get('index.json')); for (const e of old.entries) { delete e.category; delete e.suggested; } w.store.set('index.json', JSON.stringify(old)); await w.run(true, 900); assert.deepEqual(at(2), ['backup', '']); assert.equal(w.index()[1].version, 1);
 });

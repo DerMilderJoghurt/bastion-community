@@ -44,5 +44,6 @@ Was du teilst, gibst du unter [CC0 1.0](LICENSE) frei: Jeder darf es benutzen, �
 | `versions/<Konto-Id>/<Eintrag>/<Nummer>.json` | alle Fassungen, höchstens die letzten 30 |
 | `index.json`, `wishes.json` | Verzeichnisse, die Bastion liest |
 | `check/` | die Prüfung und ihre Tests |
+| `check/categories.json` | Kategorien für Skripte und die Wörter für den Vorschlag |
 
 Die Einträge und Verzeichnisse schreibt nur der Workflow. Pull Requests mit Einträgen nehmen wir nicht an.
