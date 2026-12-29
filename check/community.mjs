@@ -11,7 +11,9 @@ export const Kinds = { script: 'Skript', workflow: 'Workflow', assignment: 'Zuwe
 const Systems = ['windows', 'linux', 'macos', 'opnsense', 'mikrotik', 'snmp'];
 const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, OwnerEntries = 5000, OwnerVersionsADay = 2000, KeepVersions = 30, MaxWishesADay = 5, HideAt = 3, Minute = 60_000, Hour = 60 * Minute, Day = 24 * Hour;
 const Guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, Hash = /^[0-9a-f]{64}$/;
-const Refused = 'abgelehnt', Locked = 'gesperrt';
+const Refused = 'abgelehnt', Locked = 'gesperrt', ClearsARun = 100, PartStart = /^<!-- bastion:part /;
+/** Steht statt des Inhalts in einem zurückgezogenen Issue. */
+export const Withdrawn = 'Zurückgezogen. Der Inhalt wurde entfernt.';
 
 export const sha = text => createHash('sha256').update(text, 'utf8').digest('hex');
 class Refusal extends Error { }
@@ -115,7 +117,7 @@ function voices(issue, comments) {
 
 /**
  * Gleicht die Dateien mit den Issues ab. Mehrfach ausführen ändert nichts.
- * github = { issues(since), comments(nummer), label(nummer, name), unlabel(nummer, name), comment(nummer, text), close(nummer), blank(nummer) }
+ * github = { issues(since), comments(nummer), label(nummer, name), unlabel(nummer, name), comment(nummer, text), close(nummer), blank(nummer, text), uncomment(kommentar) }
  * files = { read(pfad), write(pfad, text), remove(pfad) }
  * owner = Konto-Id, der das Repository gehört. Für sie gelten höhere Grenzen, damit auch ganze Sammlungen hineinpassen.
  */
@@ -124,6 +126,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
     const state = load('state.json', { since: null, numbers: {}, refused: {} }), index = new Map(load('index.json', { entries: [] }).entries.map(e => [e.issue, e])), wishes = new Map(load('wishes.json', { wishes: [] }).wishes.map(w => [w.issue, w]));
     // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt. Was länger fehlt, holt der volle Lauf jede Stunde nach.
     const since = full || !state.since ? null : new Date(Date.parse(state.since) - 10 * Minute).toISOString(), all = (await github.issues(since)).filter(i => !i.pull_request && i.user).sort((a, b) => a.number - b.number);
+    let cleared = 0;
     for (const issue of all) {
         const entry = marker(issue.body, 'entry'), wish = marker(issue.body, 'wish');
         try {
@@ -145,7 +148,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
 
     async function handleEntry(issue, meta) {
         const labels = names(issue), old = index.get(issue.number), comments = issue.comments > 0 ? await github.comments(issue.number) : [], { works, reports } = voices(issue, comments);
-        if (issue.state === 'closed' || labels.has(Locked)) { if (old) { drop(old); index.delete(issue.number); log(`Issue ${issue.number}: entfernt`); } return; }
+        if (issue.state === 'closed' || labels.has(Locked)) { if (old) { drop(old); index.delete(issue.number); log(`Issue ${issue.number}: entfernt`); } if (issue.state === 'closed' && meta && !labels.has(Locked)) await clear(issue, comments); return; }
         const up = issue.reactions?.['+1'] ?? 0;
         if (!meta) { if (old) Object.assign(old, { up, works, reports }); refuse('Die Angaben von Bastion am Anfang fehlen. Teile den Eintrag noch einmal aus Bastion.'); }
         if (old) { Object.assign(old, { up, works, reports }); if (reports >= HideAt) { drop(old); index.delete(issue.number); log(`Issue ${issue.number}: nach ${reports} Meldungen ausgeblendet`); return; } }
@@ -170,6 +173,16 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         const versions = [{ number, at, news: next.news, hash, bastion: next.bastion }, ...(old?.versions ?? [])]; for (const v of versions.splice(KeepVersions)) files.remove(`versions/${key}/${v.number}.json`);
         index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: old?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, same });
         log(`Issue ${issue.number}: ${next.kind} ${key}, Fassung ${number}`); await settle(issue, labels, Kinds[next.kind]);
+    }
+
+    /** Löschen darf ein Issue nur, wem das Repository gehört. Der Workflow nimmt wenigstens den Inhalt heraus. */
+    async function clear(issue, comments) {
+        if (cleared >= ClearsARun) return; cleared++;
+        try {
+            // Was nach dem Schließen kam, gehört schon zu einem neuen Teilen.
+            for (const c of comments) if (c.user?.id === issue.user.id && PartStart.test(c.body ?? '') && Date.parse(c.created_at) <= Date.parse(issue.closed_at)) await github.uncomment(c.id);
+            await github.blank(issue.number, Withdrawn); log(`Issue ${issue.number}: geleert`);
+        } catch (e) { log(`Issue ${issue.number} ließ sich nicht leeren: ${e.message}`); }
     }
 
     async function handleWish(issue, meta) {

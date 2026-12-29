@@ -14,6 +14,7 @@ In Bastion auf **Community → Teilen**. Dafür verbindet dein Admin unter **Ein
 
 - Jeder Eintrag ist hier ein Issue. Ein Workflow prüft ihn und legt ihn als Datei ab.
 - Ändern und zurückziehen kann einen Eintrag nur das Konto, das ihn geteilt hat. Am besten aus Bastion heraus, dann bekommt er eine neue Fassung.
+- Beim Zurückziehen leert der Workflow das Issue. Ganz löschen kann es nur, wem das Repository gehört.
 - Kennwörter und Schlüssel lehnt der Workflow ab. Gefährliche Befehle bekommen einen Hinweis.
 
 **Alles hier ist öffentlich.** Kundendaten, Namen, interne Adressen und Kennwörter gehören nicht hinein. Das gilt auch für Bilder und Kommentare.

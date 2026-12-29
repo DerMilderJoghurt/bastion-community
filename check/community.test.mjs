@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { run, sha } from './community.mjs';
+import { Withdrawn, run, sha } from './community.mjs';
 
 const patterns = JSON.parse(readFileSync(new URL('./patterns.json', import.meta.url), 'utf8'));
 const Anna = { id: 101, login: 'anna' }, Ben = { id: 202, login: 'ben' }, Start = Date.parse('2026-12-29T10:00:00Z');
@@ -17,10 +17,10 @@ function world() {
     const w = {
         issues, comments, store, find, log, get now() { return now; }, later: ms => { now += ms; },
         add(user, text, title = 'x', more = {}) { const i = { number: issues.length + 1, user, title, body: text, state: 'open', labels: [], comments: 0, reactions: { '+1': 0 }, created_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString(), ...more }; issues.push(i); return i; },
-        say(issue, user, text) { const list = comments.get(issue.number) ?? []; list.push({ id: list.length + 1, user, body: text }); comments.set(issue.number, list); issue.comments = list.length; },
+        say(issue, user, text) { const list = comments.get(issue.number) ?? []; list.push({ id: list.length + 1, user, body: text, created_at: new Date(now).toISOString() }); comments.set(issue.number, list); issue.comments = list.length; },
         run: (full = false, owner = 0) => run({ patterns, now, full, owner, log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
             issues: async since => issues.filter(i => !since || i.updated_at >= since), comments: async n => comments.get(n) ?? [], label: async (n, l) => { find(n).labels.push({ name: l }); }, unlabel: async (n, l) => { find(n).labels = find(n).labels.filter(x => x.name !== l); },
-            comment: async (n, t) => w.say(find(n), { id: 1, login: 'github-actions[bot]' }, t), close: async n => { find(n).state = 'closed'; }, blank: async n => { find(n).body = 'leer'; },
+            comment: async (n, t) => w.say(find(n), { id: 1, login: 'github-actions[bot]' }, t), close: async n => { find(n).state = 'closed'; }, blank: async (n, t = 'leer') => { find(n).body = t; }, uncomment: async id => { for (const [n, l] of comments) comments.set(n, l.filter(c => c.id !== id)); },
         } }),
         index: () => JSON.parse(store.get('index.json')).entries, wishes: () => JSON.parse(store.get('wishes.json')).wishes, labels: i => i.labels.map(l => l.name), said: i => (comments.get(i.number) ?? []).map(c => c.body).join('\n'),
         entryFiles: () => [...store.keys()].filter(k => k.startsWith('entries/') || k.startsWith('versions/')).sort(),
@@ -67,7 +67,14 @@ test('Unbekannte Angaben kommen nicht in die Datei', async () => {
 
 test('Zurückziehen entfernt alles, die Nummer läuft danach weiter', async () => {
     const w = world(), i = w.add(Anna, body(content(Id(1)))); await w.run(); i.state = 'closed'; await w.run(); assert.deepEqual(w.entryFiles(), []); assert.equal(w.index().length, 0);
-    i.state = 'open'; await w.run(); assert.equal(w.index()[0].version, 2);
+    assert.equal(i.body, Withdrawn); i.state = 'open'; await w.run(); assert.equal(w.index().length, 0); assert.equal(w.labels(i).includes('abgelehnt'), false);
+    i.body = body(content(Id(1))); await w.run(); assert.equal(w.index()[0].version, 2);
+});
+
+test('Zurückziehen nimmt den Inhalt aus dem Issue, fremde und neuere Kommentare bleiben', async () => {
+    const w = world(), i = w.add(Anna, body(content(Id(1)))), part = '<!-- bastion:part abcdef12 1/1 -->'; await w.run(); w.say(i, Anna, part + ' alt'); w.say(i, Ben, part + ' Ben'); w.say(i, Anna, 'Danke'); i.state = 'closed'; i.closed_at = new Date(w.now).toISOString(); w.later(60000); w.say(i, Anna, part + ' neu'); await w.run(true);
+    assert.equal(i.body, Withdrawn); assert.deepEqual(w.comments.get(1).map(c => c.body), [part + ' Ben', 'Danke', part + ' neu']); const lines = w.log.length; await w.run(true); assert.equal(w.log.length, lines);
+    const locked = w.add(Anna, body(content(Id(2))), 'x', { labels: [{ name: 'gesperrt' }], state: 'closed' }), text = locked.body; await w.run(true); assert.equal(locked.body, text);
 });
 
 test('Kennwörter und Schlüssel werden abgelehnt und geleert', async () => {

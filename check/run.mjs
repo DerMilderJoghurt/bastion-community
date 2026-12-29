@@ -19,7 +19,8 @@ async function pages(path) { const list = []; for (let page = 1; ; page++) { con
 const github = {
     issues: since => pages(`/issues?state=all&sort=created&direction=asc${since ? `&since=${encodeURIComponent(since)}` : ''}`), comments: n => pages(`/issues/${n}/comments`),
     label: (n, name) => call('POST', `/issues/${n}/labels`, { labels: [name] }), unlabel: (n, name) => call('DELETE', `/issues/${n}/labels/${encodeURIComponent(name)}`),
-    comment: (n, body) => call('POST', `/issues/${n}/comments`, { body }), close: n => call('PATCH', `/issues/${n}`, { state: 'closed', state_reason: 'not_planned' }), blank: n => call('PATCH', `/issues/${n}`, { body: 'Der Inhalt wurde entfernt, weil etwas darin nach einem Kennwort oder Schlüssel aussah.' }),
+    comment: (n, body) => call('POST', `/issues/${n}/comments`, { body }), close: n => call('PATCH', `/issues/${n}`, { state: 'closed', state_reason: 'not_planned' }), uncomment: id => call('DELETE', `/issues/comments/${id}`),
+    blank: (n, body = 'Der Inhalt wurde entfernt, weil etwas darin nach einem Kennwort oder Schlüssel aussah.') => call('PATCH', `/issues/${n}`, { body }),
 };
 /** Nur Ergebnisse des Laufs, nie der Lauf selbst. */
 function place(path) {
