@@ -1,0 +1,15 @@
+name: Prüfung testen
+on:
+  push:
+    paths: ['check/**', '.github/workflows/check.yml']
+  pull_request:
+    paths: ['check/**', '.github/workflows/check.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test check/*.test.mjs

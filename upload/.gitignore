@@ -1,5 +1,0 @@
-dist/
-*.syso
-*.exe
-node_modules/
-package*.json

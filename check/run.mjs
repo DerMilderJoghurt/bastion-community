@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, resolve, sep } from 'node:path';
 import { run } from './community.mjs';
 
-const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_OWNER_ID: owner, GITHUB_API_URL: api = 'https://api.github.com', FULL } = process.env, root = resolve(import.meta.dirname, '..');
+const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_OWNER_ID: owner, GITHUB_REPOSITORY_OWNER: ownerName, GITHUB_API_URL: api = 'https://api.github.com', FULL } = process.env, root = resolve(import.meta.dirname, '..');
 async function call(method, path, body) {
     for (let attempt = 1; ; attempt++) {
         const r = await fetch(`${api}/repos/${repo}${path}`, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: body && JSON.stringify(body) });
@@ -22,6 +22,11 @@ const github = {
     comment: (n, body) => call('POST', `/issues/${n}/comments`, { body }), close: n => call('PATCH', `/issues/${n}`, { state: 'closed', state_reason: 'not_planned' }), uncomment: id => call('DELETE', `/issues/comments/${id}`),
     blank: (n, body = 'Der Inhalt wurde entfernt, weil etwas darin nach einem Kennwort oder Schlüssel aussah.') => call('PATCH', `/issues/${n}`, { body }),
 };
+// Diese Etiketten setzt, wem das Repository gehört. Es muss sie geben, bevor er das zum ersten Mal tut.
+if (FULL === 'true') {
+    const there = new Set((await pages('/labels')).map(l => l.name));
+    for (const [name, color, description] of [['gemeldet', 'd97706', 'Jemand hat diesen Eintrag gemeldet. Ohne das Etikett gilt es als erledigt.'], ['gesperrt', 'b91c1c', 'Ausgeblendet, steht nicht in der Community'], ['geplant', '2563eb', 'Wunsch oder Fehler: ist vorgesehen'], ['fertig', '15803d', 'Wunsch oder Fehler: ist erledigt']]) if (!there.has(name)) await call('POST', '/labels', { name, color, description });
+}
 /** Nur Ergebnisse des Laufs, nie der Lauf selbst. */
 function place(path) {
     if (!/^(?:(?:index|wishes|state)\.json|entries\/\d+\/[0-9a-f-]{36}\.json|versions\/\d+\/[0-9a-f-]{36}\/\d+\.json)$/.test(path)) throw new Error(`Unerlaubter Pfad: ${path}`);
@@ -31,4 +36,4 @@ const files = {
     read: path => existsSync(place(path)) ? readFileSync(place(path), 'utf8') : null, remove: path => rmSync(place(path), { force: true }),
     write(path, text) { mkdirSync(dirname(place(path)), { recursive: true }); writeFileSync(place(path), text); },
 };
-console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), full: FULL === 'true', owner: Number(owner) || 0 }));
+console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), full: FULL === 'true', owner: Number(owner) || 0, ownerName }));

@@ -12,13 +12,13 @@ const body = (entry, meta = {}) => `<!-- bastion:entry ${JSON.stringify({ id: en
 
 /** GitHub im Speicher. */
 function world() {
-    const issues = [], comments = new Map(), store = new Map(), log = []; let now = Start;
+    const issues = [], comments = new Map(), store = new Map(), log = []; let now = Start, said = 0;
     const find = n => issues.find(i => i.number === n);
     const w = {
         issues, comments, store, find, log, get now() { return now; }, later: ms => { now += ms; },
         add(user, text, title = 'x', more = {}) { const i = { number: issues.length + 1, user, title, body: text, state: 'open', labels: [], comments: 0, reactions: { '+1': 0 }, created_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString(), ...more }; issues.push(i); return i; },
-        say(issue, user, text) { const list = comments.get(issue.number) ?? []; list.push({ id: list.length + 1, user, body: text, created_at: new Date(now).toISOString() }); comments.set(issue.number, list); issue.comments = list.length; },
-        run: (full = false, owner = 0) => run({ patterns, now, full, owner, log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
+        say(issue, user, text) { const list = comments.get(issue.number) ?? []; list.push({ id: ++said, user, body: text, created_at: new Date(now).toISOString() }); comments.set(issue.number, list); issue.comments = list.length; },
+        run: (full = false, owner = 0) => run({ patterns, now, full, owner, ownerName: owner ? 'chef' : '', log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
             issues: async since => issues.filter(i => !since || i.updated_at >= since), comments: async n => comments.get(n) ?? [], label: async (n, l) => { find(n).labels.push({ name: l }); }, unlabel: async (n, l) => { find(n).labels = find(n).labels.filter(x => x.name !== l); },
             comment: async (n, t) => w.say(find(n), { id: 1, login: 'github-actions[bot]' }, t), close: async n => { find(n).state = 'closed'; }, blank: async (n, t = 'leer') => { find(n).body = t; }, uncomment: async id => { for (const [n, l] of comments) comments.set(n, l.filter(c => c.id !== id)); },
         } }),
@@ -105,8 +105,31 @@ test('Bewertungen zählen je Konto einmal, eigene gar nicht', async () => {
     for (const u of [Anna, Ben, Ben, { id: 303, login: 'c' }]) w.say(i, u, works('Windows 11')); await w.run(); const [e] = w.index(); assert.equal(e.up, 4); assert.deepEqual(e.works, [{ system: 'Windows 11', bastion: '0.111.0', count: 2 }]);
 });
 
-test('Drei Meldungen verschiedener Konten blenden aus', async () => {
-    const w = world(), i = w.add(Anna, body(content(Id(1)))), report = '<!-- bastion:report {} -->\nGemeldet'; await w.run(); w.say(i, Ben, report); w.say(i, Ben, report); w.say(i, { id: 303, login: 'c' }, report); await w.run(); assert.equal(w.index()[0].reports, 2); w.say(i, { id: 304, login: 'd' }, report); await w.run(); assert.equal(w.index().length, 0); assert.deepEqual(w.entryFiles(), []);
+const Owner = { id: 900, login: 'chef' }, Report = '<!-- bastion:report {} -->\nGemeldet: kaputt';
+test('Eine Meldung gibt Bescheid und blendet nichts aus', async () => {
+    const w = world(), i = w.add(Anna, body(content(Id(1)))), go = () => w.run(false, 900), asked = () => (w.said(i).match(/@chef/g) ?? []).length; await go(); w.say(i, Ben, Report); w.say(i, Ben, Report); w.say(i, Anna, Report); await go();
+    assert.equal(w.index()[0].reports, 1); assert.ok(w.labels(i).includes('gemeldet')); assert.equal(asked(), 1); for (const id of [303, 304, 305]) w.say(i, { id, login: 'x' + id }, Report); await go(); assert.equal(w.index()[0].reports, 4); assert.equal(asked(), 1); assert.equal(w.entryFiles().length, 2);
+    i.labels = i.labels.filter(l => l.name !== 'gemeldet'); await go(); await go(); assert.equal(w.index()[0].reports, 0); assert.ok(!w.labels(i).includes('gemeldet')); assert.equal(asked(), 1);
+    w.say(i, { id: 306, login: 'neu' }, Report); await go(); assert.equal(w.index()[0].reports, 1); assert.equal(asked(), 2); const list = w.comments.get(1); w.comments.set(1, list.filter(c => c.user.id !== 306)); await go(); assert.equal(w.index()[0].reports, 0); assert.ok(!w.labels(i).includes('gemeldet'));
+});
+
+test('Ausgeblendet ist weg und kommt mit derselben Fassung zurück', async () => {
+    const w = world(), i = w.add(Anna, body(content(Id(1)))); await w.run(); i.body = body(content(Id(1), { news: 'zwei', content: { definition: { script: 'Get-Date' } } })); await w.run(); const [before] = w.index(), text = w.store.get(`entries/101/${Id(1)}.json`);
+    i.labels.push({ name: 'gesperrt' }); w.later(60000); await w.run(); assert.equal(w.index().length, 0); assert.deepEqual(w.entryFiles(), []); assert.equal(JSON.parse(w.store.get('state.json')).hidden[1].name, 'Speicher prüfen');
+    i.labels = i.labels.filter(l => l.name !== 'gesperrt'); await w.run(); const [after] = w.index(); assert.deepEqual([after.version, after.hash, after.changed, after.news], [before.version, before.hash, before.changed, 'zwei']); assert.equal(w.store.get(`entries/101/${Id(1)}.json`), text); assert.deepEqual(JSON.parse(w.store.get('state.json')).hidden, {});
+});
+
+test('Angaben ändert nur der Besitzer, Inhalt und Verfasser bleiben, auch bei der nächsten Fassung', async () => {
+    const w = world(), i = w.add(Anna, body(content(Id(1)))), over = v => `<!-- bastion:adjust ${JSON.stringify(v)} -->\nAngepasst`, go = () => w.run(false, 900); await go(); w.say(i, Ben, over({ name: 'Böse' })); await go(); assert.equal(w.index()[0].name, 'Speicher prüfen');
+    w.say(i, Owner, over({ name: 'Laufwerke prüfen', tags: ['platte'], category: 'Wartung', author: 'x', content: { definition: { script: 'böse' } } })); await go(); let [e] = w.index(), c = JSON.parse(w.store.get(`entries/101/${Id(1)}.json`)); assert.deepEqual([e.name, e.tags, e.version, e.authorId, e.news], ['Laufwerke prüfen', ['platte'], 2, 101, 'Angaben angepasst.']); assert.equal(c.content.definition.script, 'Get-Volume'); assert.equal(c.content.category, 'Wartung'); assert.equal(e.sent, sha(JSON.stringify(content(Id(1)))));
+    i.body = body(content(Id(1), { news: 'neu', content: { definition: { script: 'Get-PSDrive' } } })); await go(); [e] = w.index(); assert.deepEqual([e.name, e.version, e.news], ['Laufwerke prüfen', 3, 'neu']); await go(); assert.equal(w.index()[0].version, 3);
+    w.comments.set(1, w.comments.get(1).filter(x => x.user.id !== 900)); await go(); assert.equal(w.index()[0].name, 'Speicher prüfen');
+});
+
+test('Ein gesperrtes Konto verschwindet mit allem und kommt beim Entsperren zurück', async () => {
+    const w = world(); w.add(Anna, body(content(Id(1)))); w.add(Ben, body(content(Id(2)))); w.add(Ben, wish('wish'), '[Wunsch] Ben'); await w.run(false, 900); w.later(3600000); const fake = w.add(Anna, '<!-- bastion:admin {"muted":[202]} -->'); await w.run(false, 900); assert.equal(w.index().length, 2);
+    const a = w.add(Owner, '<!-- bastion:admin {"muted":[202,900]} -->', 'Verwaltung', { state: 'closed' }); await w.run(false, 900); assert.deepEqual(w.index().map(e => e.authorId), [101]); assert.equal(w.wishes().length, 0); assert.deepEqual(JSON.parse(w.store.get('state.json')).muted, [202]); assert.equal(w.labels(a).length + w.labels(fake).length, 0);
+    w.add(Ben, body(content(Id(3)))); w.later(3600000); await w.run(false, 900); assert.equal(w.index().length, 1); a.body = '<!-- bastion:admin {"muted":[]} -->'; a.updated_at = new Date(w.now).toISOString(); await w.run(false, 900); assert.equal(w.index().length, 3); assert.equal(w.wishes().length, 1); assert.equal(w.index().find(e => e.id === Id(2)).version, 1);
 });
 
 const wish = (kind, text = 'Bitte ein Bericht als PDF.') => `<!-- bastion:wish ${JSON.stringify({ kind, bastion: '0.111.0', system: 'Windows 11' })} -->\n${text}\n\n---\nBastion 0.111.0, Windows 11`;

@@ -25,7 +25,12 @@ In Bastion auf **Community → Wunsch oder Fehler melden**. Ein Daumen hoch an e
 
 ## Einen Eintrag melden
 
-In Bastion am Eintrag auf **Melden**. Melden ihn drei verschiedene Konten, blendet der Workflow ihn aus.
+In Bastion am Eintrag auf **Melden**. Schon bei der ersten Meldung bekommt der Betreiber Bescheid, sieht sich den Eintrag an und blendet ihn aus oder löscht ihn. Von selbst verschwindet nichts.
+
+## Was der Betreiber darf
+
+- Einträge, Wünsche und ganze Konten ausblenden und wieder einblenden, Einträge löschen.
+- Name, Beschreibung, Hersteller, Tags und Kategorie eines Eintrags anpassen. Inhalt, Verfasser und Lizenz bleiben, und die Anpassung steht als Kommentar im Issue.
 
 ## Lizenz
 
@@ -39,6 +44,5 @@ Was du teilst, gibst du unter [CC0 1.0](LICENSE) frei: Jeder darf es benutzen, �
 | `versions/<Konto-Id>/<Eintrag>/<Nummer>.json` | alle Fassungen, höchstens die letzten 30 |
 | `index.json`, `wishes.json` | Verzeichnisse, die Bastion liest |
 | `check/` | die Prüfung und ihre Tests |
-| `upload/` | Programm zum Hochladen vieler Skripte ohne Bastion |
 
 Die Einträge und Verzeichnisse schreibt nur der Workflow. Pull Requests mit Einträgen nehmen wir nicht an.

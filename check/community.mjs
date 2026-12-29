@@ -3,15 +3,17 @@
 // Regeln, auf die sich alle verlassen:
 //  - Fremder Inhalt ist nur Text. Nichts davon wird ausgeführt oder in eine Befehlszeile gesetzt.
 //  - Der Ordner kommt immer aus der Konto-Id dessen, der das Issue angelegt hat, nie aus dem Eintrag. Niemand kommt an fremde Dateien.
-//  - Etiketten setzen nur dieser Lauf und wem das Repository gehört. Danach richtet sich der Stand der Wünsche.
+//  - Etiketten setzen nur dieser Lauf und wem das Repository gehört. Danach richtet sich der Stand der Wünsche, und was ausgeblendet ist.
+//  - Von selbst blendet dieser Lauf nichts aus. Eine Meldung bekommt ein Etikett, entscheiden muss, wem das Repository gehört.
+//  - Angaben fremder Einträge ändert nur ein Kommentar dessen, dem das Repository gehört. Inhalt, Verfasser und Lizenz bleiben.
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
 export const Kinds = { script: 'Skript', workflow: 'Workflow', assignment: 'Zuweisung', job: 'Job', checkpackage: 'Check-Paket', snmp: 'SNMP-Vorlage', command: 'KI-Befehl', opnsense: 'OPNsense-Vorlage', mikrotik: 'MikroTik-Vorlage', programs: 'Programm-Konfiguration', patch: 'Patch-Richtlinie', fields: 'Eigene Felder', language: 'Übersetzung', view: 'Filtervorlage', message: 'Nachrichtentext', network: 'Netzwerkerkennung', bundle: 'Paket' };
 const Systems = ['windows', 'linux', 'macos', 'opnsense', 'mikrotik', 'snmp'];
-const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, OwnerEntries = 5000, OwnerVersionsADay = 2000, KeepVersions = 30, MaxWishesADay = 5, HideAt = 3, Minute = 60_000, Hour = 60 * Minute, Day = 24 * Hour;
+const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, OwnerEntries = 5000, OwnerVersionsADay = 2000, KeepVersions = 30, MaxWishesADay = 5, Minute = 60_000, Hour = 60 * Minute, Day = 24 * Hour;
 const Guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, Hash = /^[0-9a-f]{64}$/;
-const Refused = 'abgelehnt', Locked = 'gesperrt', ClearsARun = 100, PartStart = /^<!-- bastion:part /;
+const Refused = 'abgelehnt', Locked = 'gesperrt', Reported = 'gemeldet', ClearsARun = 100, PartStart = /^<!-- bastion:part /;
 /** Steht statt des Inhalts in einem zurückgezogenen Issue. */
 export const Withdrawn = 'Zurückgezogen. Der Inhalt wurde entfernt.';
 
@@ -23,8 +25,8 @@ const line = (v, max) => typeof v === 'string' ? [...v.replace(/[\p{Cc}\p{Zl}\p{
 const block = (v, max) => typeof v === 'string' ? [...v.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim()].slice(0, max).join('') : '';
 
 /** Angaben in der ersten Zeile, zum Beispiel <!-- bastion:entry {...} -->. */
-export function marker(body, name) {
-    const m = new RegExp(`^<!-- bastion:${name} (\\{.{0,2000}?\\}) -->`).exec(body ?? '');
+export function marker(body, name, max = 2000) {
+    const m = new RegExp(`^<!-- bastion:${name} (\\{.{0,${max}}?\\}) -->`).exec(body ?? '');
     if (!m) return null;
     try { const v = JSON.parse(m[1]); return isObject(v) ? v : null; } catch { return null; }
 }
@@ -101,16 +103,25 @@ function unpack(issue, meta, comments) {
     try { return JSON.parse(text); } catch { return refuse('Der Inhalt des Eintrags ist beschädigt.'); }
 }
 
-/** „Läuft bei mir“ und Meldungen, je Konto höchstens eine. */
-function voices(issue, comments) {
-    const works = new Map(), reports = new Set();
+/** „Läuft bei mir“ und Meldungen, je Konto höchstens eine. reports: die Nummern der Kommentare. */
+function voices(issue, comments, muted) {
+    const works = new Map(), reports = new Map();
     for (const c of comments) {
-        if (!c.user || c.user.id === issue.user.id) continue;
+        if (!c.user || c.user.id === issue.user.id || muted.has(c.user.id)) continue;
         const w = marker(c.body, 'works'); if (w) works.set(c.user.id, [line(w.system, 60), /^\d[\d.]{0,19}$/.test(w.bastion) ? w.bastion : '']);
-        if (marker(c.body, 'report')) reports.add(c.user.id);
+        if (marker(c.body, 'report')) reports.set(c.user.id, Math.max(c.id, reports.get(c.user.id) ?? 0));
     }
     const sums = new Map(); for (const [system, bastion] of works.values()) { const key = JSON.stringify([system, bastion]); sums.set(key, (sums.get(key) ?? 0) + 1); }
-    return { works: [...sums].map(([key, count]) => { const [system, bastion] = JSON.parse(key); return { system, bastion, count }; }).sort((a, b) => b.count - a.count).slice(0, 50), reports: reports.size };
+    return { works: [...sums].map(([key, count]) => { const [system, bastion] = JSON.parse(key); return { system, bastion, count }; }).sort((a, b) => b.count - a.count).slice(0, 50), reports: [...reports.values()] };
+}
+
+/** Angaben, die der Besitzer des Repositorys über die des Verfassers legt. Es gilt sein letzter Kommentar dieser Art. */
+function adjust(raw, comments, owner) {
+    const over = owner > 0 && isObject(raw) ? comments.filter(c => c.user?.id === owner).map(c => marker(c.body, 'adjust', 20_000)).filter(Boolean).at(-1) : null; if (!over) return raw;
+    const next = { ...raw }; for (const k of ['name', 'description', 'vendor']) if (typeof over[k] === 'string' && (k !== 'name' || line(over.name, 120))) next[k] = over[k];
+    if (Array.isArray(over.tags)) next.tags = over.tags;
+    if (raw.kind === 'script' && isObject(raw.content) && typeof over.category === 'string') next.content = { ...raw.content, category: line(over.category, 60) };
+    return next;
 }
 
 // ---------- Ablauf ----------
@@ -119,13 +130,19 @@ function voices(issue, comments) {
  * Gleicht die Dateien mit den Issues ab. Mehrfach ausführen ändert nichts.
  * github = { issues(since), comments(nummer), label(nummer, name), unlabel(nummer, name), comment(nummer, text), close(nummer), blank(nummer, text), uncomment(kommentar) }
  * files = { read(pfad), write(pfad, text), remove(pfad) }
- * owner = Konto-Id, der das Repository gehört. Für sie gelten höhere Grenzen, damit auch ganze Sammlungen hineinpassen.
+ * owner = Konto-Id, der das Repository gehört. Für sie gelten höhere Grenzen, damit auch ganze Sammlungen hineinpassen. ownerName wird bei einer Meldung erwähnt.
  */
-export async function run({ github, files, patterns, now = Date.now(), full = false, owner = 0, log = console.log }) {
+export async function run({ github, files, patterns, now = Date.now(), full = false, owner = 0, ownerName = '', log = console.log }) {
     const load = (path, empty) => { const t = files.read(path); return t ? JSON.parse(t) : empty; };
     const state = load('state.json', { since: null, numbers: {}, refused: {} }), index = new Map(load('index.json', { entries: [] }).entries.map(e => [e.issue, e])), wishes = new Map(load('wishes.json', { wishes: [] }).wishes.map(w => [w.issue, w]));
     // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt. Was länger fehlt, holt der volle Lauf jede Stunde nach.
-    const since = full || !state.since ? null : new Date(Date.parse(state.since) - 10 * Minute).toISOString(), all = (await github.issues(since)).filter(i => !i.pull_request && i.user).sort((a, b) => a.number - b.number);
+    const list = async since => (await github.issues(since)).filter(i => !i.pull_request && i.user).sort((a, b) => a.number - b.number);
+    state.reports ??= {}; state.hidden ??= {}; state.muted ??= [];
+    let all = await list(full || !state.since ? null : new Date(Date.parse(state.since) - 10 * Minute).toISOString()); if (!state.since) full = true;
+    // Gesperrte Konten stehen in einem Issue dessen, dem das Repository gehört. Ändert sich die Liste, sind alle Einträge noch einmal dran.
+    const admin = all.find(i => owner > 0 && i.user.id === owner && marker(i.body, 'admin', 20_000)), ids = admin ? [...new Set((marker(admin.body, 'admin', 20_000).muted ?? []).filter(n => Number.isSafeInteger(n) && n > 0 && n !== owner))].sort((a, b) => a - b) : full ? [] : state.muted;
+    if (JSON.stringify(ids) !== JSON.stringify(state.muted)) { state.muted = ids; if (!full) { full = true; all = await list(null); } }
+    const muted = new Set(state.muted);
     let cleared = 0;
     for (const issue of all) {
         const entry = marker(issue.body, 'entry'), wish = marker(issue.body, 'wish');
@@ -135,6 +152,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         } catch (e) { if (!(e instanceof Refusal)) { log(`Issue ${issue.number}: ${e.stack}`); throw e; } await turnDown(issue, e.message); }
     }
     if (full) for (const map of [index, wishes]) for (const number of [...map.keys()]) if (!all.some(i => i.number === number)) { const gone = map.get(number); map.delete(number); if (gone.key) drop(gone); }
+    if (full) for (const map of [state.reports, state.hidden, state.refused]) for (const number of Object.keys(map)) if (!all.some(i => i.number === Number(number))) delete map[number];
 
     state.since = new Date(now).toISOString();
     const write = (path, value) => { const text = JSON.stringify(value, null, 1) + '\n'; if (files.read(path) !== text) files.write(path, text); };
@@ -147,32 +165,52 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
     function drop(item) { files.remove(`entries/${item.key}.json`); for (const v of item.versions) files.remove(`versions/${item.key}/${v.number}.json`); }
 
     async function handleEntry(issue, meta) {
-        const labels = names(issue), old = index.get(issue.number), comments = issue.comments > 0 ? await github.comments(issue.number) : [], { works, reports } = voices(issue, comments);
-        if (issue.state === 'closed' || labels.has(Locked)) { if (old) { drop(old); index.delete(issue.number); log(`Issue ${issue.number}: entfernt`); } if (issue.state === 'closed' && meta && !labels.has(Locked)) await clear(issue, comments); return; }
-        const up = issue.reactions?.['+1'] ?? 0;
+        const labels = names(issue), old = index.get(issue.number), comments = issue.comments > 0 ? await github.comments(issue.number) : [], { works, reports: told } = voices(issue, comments, muted);
+        if (issue.state === 'closed') { if (old) { drop(old); index.delete(issue.number); log(`Issue ${issue.number}: entfernt`); } delete state.hidden[issue.number]; delete state.reports[issue.number]; if (meta && !labels.has(Locked)) await clear(issue, comments); return; }
+        // Ausgeblendetes ist für niemanden zu bekommen, die Verwaltung sieht es noch. Beim Einblenden behält es seine Nummer.
+        if (labels.has(Locked) || muted.has(issue.user.id)) { if (old) { drop(old); index.delete(issue.number); state.hidden[issue.number] = { ...old, versions: old.versions.slice(0, 1) }; log(`Issue ${issue.number}: ausgeblendet`); } return; }
+        const up = issue.reactions?.['+1'] ?? 0, reports = await reported(issue, labels, told);
         if (!meta) { if (old) Object.assign(old, { up, works, reports }); refuse('Die Angaben von Bastion am Anfang fehlen. Teile den Eintrag noch einmal aus Bastion.'); }
-        if (old) { Object.assign(old, { up, works, reports }); if (reports >= HideAt) { drop(old); index.delete(issue.number); log(`Issue ${issue.number}: nach ${reports} Meldungen ausgeblendet`); return; } }
-        else if (reports >= HideAt) return;
-        const raw = unpack(issue, meta, comments);
-        if (!raw) { if (now - Date.parse(issue.updated_at) > Hour) refuse('Ein Teil des Inhalts ist nicht angekommen. Teile den Eintrag noch einmal aus Bastion.'); return; }
+        if (old) Object.assign(old, { up, works, reports });
+        const sentIn = unpack(issue, meta, comments);
+        if (!sentIn) { if (now - Date.parse(issue.updated_at) > Hour) refuse('Ein Teil des Inhalts ist nicht angekommen. Teile den Eintrag noch einmal aus Bastion.'); return; }
         // Der Ordner richtet sich allein nach dem Konto, das das Issue angelegt hat.
         const author = issue.user.id; if (!Number.isSafeInteger(author) || author <= 0) refuse('Das Konto ist unbekannt.');
-        const next = clean(raw, meta.id), key = `${author}/${next.id}`;
+        const plain = clean(sentIn, meta.id), next = clean(adjust(sentIn, comments, owner), meta.id), key = `${author}/${next.id}`;
         const taken = [...index.values()].find(e => e.id === next.id && e.issue !== issue.number); if (taken) refuse(taken.authorId === author ? `Diesen Eintrag gibt es schon in #${taken.issue}.` : 'Diese Kennung gehört schon zum Eintrag von jemand anderem.');
         if (old && old.id !== next.id) refuse('Aus einem Eintrag lässt sich kein anderer machen. Teile ihn neu.');
         if (old && old.kind !== next.kind) refuse('Die Art eines Eintrags lässt sich nicht ändern. Teile ihn neu.');
         const { blocked, risky } = inspect(next, patterns);
         if (blocked.length) { await turnDown(issue, `Darin steht etwas, das nicht öffentlich sein darf:\n${blocked.slice(0, 10).map(b => '- ' + b.replace(/[`<>@#]/g, ' ')).join('\n')}\n\nAlte Fassungen eines Issues bleiben auf GitHub sichtbar. War es echt, ändere das Kennwort oder den Schlüssel.`); await github.blank(issue.number); return; }
-        const same = sha(JSON.stringify({ ...next, news: '', bastion: '' })), sent = Hash.test(meta.hash ?? '') ? meta.hash : '';
-        if (old && old.same === same) { old.sent = sent; delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
+        const print = e => sha(JSON.stringify({ ...e, news: '', bastion: '' })), same = print(next), base = print(plain), sent = Hash.test(meta.hash ?? '') ? meta.hash : '';
+        if (old && old.same === same) { old.base ??= base; old.sent = sent; delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
+        const hidden = state.hidden[issue.number], back = !old && hidden?.same === same && hidden.key === key ? hidden : null, adjusted = old?.base === base;
         const mine = [...index.values()].filter(e => e.authorId === author), [most, daily] = author === owner ? [OwnerEntries, OwnerVersionsADay] : [MaxEntries, MaxVersionsADay]; if (!old && mine.length >= most) refuse(`Mehr als ${most} Einträge je Konto gehen nicht.`);
-        if (mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= daily) refuse(`Mehr als ${daily} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
+        if (!back && !adjusted && mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= daily) refuse(`Mehr als ${daily} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
+        if (adjusted) next.news = 'Angaben angepasst.'; if (back) Object.assign(next, { news: back.news, bastion: back.bastion });
         // Die Nummer läuft auch nach einem Zurückziehen weiter.
-        const number = Math.max(old?.version ?? 0, state.numbers[key] ?? 0) + 1, at = new Date(now).toISOString(), text = JSON.stringify({ ...next, version: number }), hash = sha(text);
-        files.write(`entries/${key}.json`, text); files.write(`versions/${key}/${number}.json`, text); state.numbers[key] = number; delete state.refused[issue.number];
+        const number = back?.version ?? Math.max(old?.version ?? 0, state.numbers[key] ?? 0) + 1, at = back?.changed ?? new Date(now).toISOString(), text = JSON.stringify({ ...next, version: number }), hash = sha(text);
+        files.write(`entries/${key}.json`, text); files.write(`versions/${key}/${number}.json`, text); state.numbers[key] = number; delete state.refused[issue.number]; delete state.hidden[issue.number];
         const versions = [{ number, at, news: next.news, hash, bastion: next.bastion }, ...(old?.versions ?? [])]; for (const v of versions.splice(KeepVersions)) files.remove(`versions/${key}/${v.number}.json`);
-        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: old?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, same });
+        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, same, base });
         log(`Issue ${issue.number}: ${next.kind} ${key}, Fassung ${number}`); await settle(issue, labels, Kinds[next.kind]);
+    }
+
+    /**
+     * Meldet dem Besitzer des Repositorys, was gemeldet wurde, und zählt die offenen Meldungen.
+     * Nimmt er das Etikett weg, sind alle bisherigen erledigt. Erwähnt wird er einmal, danach schickt ihm GitHub jeden weiteren Kommentar.
+     */
+    async function reported(issue, labels, ids) {
+        const mark = state.reports[issue.number] ?? { told: 0, done: 0 }; if (mark.told > mark.done && !labels.has(Reported)) mark.done = mark.told;
+        const open = ids.filter(id => id > mark.done), last = Math.max(0, ...open);
+        if (open.length && last > mark.told) {
+            if (mark.told <= mark.done) {
+                log(`Issue ${issue.number}: gemeldet`); await github.label(issue.number, Reported); labels.add(Reported);
+                await github.comment(issue.number, `${ownerName ? `@${ownerName} ` : ''}Dieser Eintrag wurde gemeldet. Er bleibt sichtbar, bis du entscheidest: im Upload-Tool unter „Verwaltung“ oder hier. Das Etikett „${Locked}“ blendet ihn aus, ohne „${Reported}“ gilt die Meldung als erledigt.`);
+            }
+            mark.told = last;
+        } else if (!open.length && labels.has(Reported)) { await github.unlabel(issue.number, Reported); mark.done = mark.told; }
+        if (mark.told) state.reports[issue.number] = mark; return open.length;
     }
 
     /** Löschen darf ein Issue nur, wem das Repository gehört. Der Workflow nimmt wenigstens den Inhalt heraus. */
@@ -188,7 +226,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
     async function handleWish(issue, meta) {
         const labels = names(issue), old = wishes.get(issue.number), done = labels.has('fertig');
         // Schließen darf auch der Verfasser. Als fertig gilt es nur mit dem Etikett.
-        if (issue.state === 'closed' && !done || labels.has(Locked) || labels.has(Refused)) { wishes.delete(issue.number); return; }
+        if (issue.state === 'closed' && !done || labels.has(Locked) || labels.has(Refused) || muted.has(issue.user.id)) { wishes.delete(issue.number); return; }
         const kind = (meta?.kind ?? old?.kind) === 'bug' ? 'bug' : 'wish', title = line(issue.title.replace(/^\[(?:Wunsch|Fehler)\]\s*/, ''), 200), text = block(issue.body.replace(/^<!--.*?-->\n?/, '').replace(/\n+---\nBastion [^\n]*$/, ''), 4000);
         const block_ = compile(patterns.block); if (`${title}\n${text}`.split('\n').some(l => block_.some(p => p.pattern.test(l)))) { await turnDown(issue, 'Darin steht etwas, das nach einem Kennwort oder Schlüssel aussieht. Alte Fassungen eines Issues bleiben auf GitHub sichtbar. War es echt, ändere es.'); await github.blank(issue.number); await github.close(issue.number); wishes.delete(issue.number); return; }
         const created = Date.parse(issue.created_at);
