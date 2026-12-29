@@ -122,24 +122,7 @@ function adjust(raw, comments, owner) {
     const over = isObject(raw) ? override(comments, owner) : null; if (!over) return raw;
     const next = { ...raw }; for (const k of ['name', 'description', 'vendor']) if (typeof over[k] === 'string' && (k !== 'name' || line(over.name, 120))) next[k] = over[k];
     if (Array.isArray(over.tags)) next.tags = over.tags;
-    if (raw.kind === 'script' && isObject(raw.content) && typeof over.category === 'string') next.content = { ...raw.content, category: line(over.category, 60) };
     return next;
-}
-
-// ---------- Kategorien ----------
-// Die Liste steht in check/categories.json. Bastion und die Verwaltung rechnen genauso, sonst schlagen sie etwas anderes vor.
-
-/** Schlüssel der Kategorie zu einem Schlüssel oder Namen. null = kennt die Liste nicht. */
-export function categoryOf(name, list) { const n = line(name, 60).toLowerCase(); return n ? list.find(c => [c.key, c.de, c.en, ...c.aliases].some(x => x.toLowerCase() === n))?.key ?? null : null; }
-/** Punkte je Kategorie: Jedes Wort zählt je Stelle einmal, im Namen 3, in Beschreibung oder Tags 2, im Skript 1. */
-function scores({ name = '', tags = [], description = '', script = '' }, list) {
-    const places = [[3, name], [2, [description, ...tags].join('\n')], [1, script]].map(([weight, text]) => [weight, String(text).toLowerCase()]);
-    return list.map(c => { const words = c.words.map(w => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u')); return [c.key, places.reduce((sum, [weight, text]) => sum + weight * words.filter(w => w.test(text)).length, 0)]; });
-}
-/** Vorschlag ab 3 Punkten, bei Gleichstand keiner. chosen = was gewählt ist: Dann gibt es ihn nur, wenn er mindestens 3 Punkte davor liegt. */
-export function suggest(entry, list, chosen) {
-    const all = scores(entry, list), [first, second] = [...all].sort((a, b) => b[1] - a[1]); if (!first || first[1] < 3 || second?.[1] === first[1]) return '';
-    return chosen === undefined || first[0] !== chosen && first[1] - (all.find(c => c[0] === chosen)?.[1] ?? 0) >= 3 ? first[0] : '';
 }
 
 // ---------- Ablauf ----------
@@ -150,7 +133,7 @@ export function suggest(entry, list, chosen) {
  * files = { read(pfad), write(pfad, text), remove(pfad) }
  * owner = Konto-Id, der das Repository gehört. Für sie gelten höhere Grenzen, damit auch ganze Sammlungen hineinpassen. ownerName wird bei einer Meldung erwähnt.
  */
-export async function run({ github, files, patterns, categories, now = Date.now(), full = false, owner = 0, ownerName = '', log = console.log }) {
+export async function run({ github, files, patterns, now = Date.now(), full = false, owner = 0, ownerName = '', log = console.log }) {
     const load = (path, empty) => { const t = files.read(path); return t ? JSON.parse(t) : empty; };
     const state = load('state.json', { since: null, numbers: {}, refused: {} }), index = new Map(load('index.json', { entries: [] }).entries.map(e => [e.issue, e])), wishes = new Map(load('wishes.json', { wishes: [] }).wishes.map(w => [w.issue, w]));
     // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt. Was länger fehlt, holt der volle Lauf jede Stunde nach.
@@ -201,14 +184,12 @@ export async function run({ github, files, patterns, categories, now = Date.now(
         const taken = [...index.values()].find(e => e.id === next.id && e.issue !== issue.number); if (taken) refuse(taken.authorId === author ? `Diesen Eintrag gibt es schon in #${taken.issue}.` : 'Diese Kennung gehört schon zum Eintrag von jemand anderem.');
         if (old && old.id !== next.id) refuse('Aus einem Eintrag lässt sich kein anderer machen. Teile ihn neu.');
         if (old && old.kind !== next.kind) refuse('Die Art eines Eintrags lässt sich nicht ändern. Teile ihn neu.');
-        // Was die Liste nicht kennt, zum Beispiel aus älteren Versionen von Bastion, wird „other“, also Sonstiges. Hat der Besitzer des Repositorys die Kategorie bestimmt, gibt es keinen Hinweis mehr.
-        const script = next.kind === 'script', about = { ...next, script: script && isObject(next.content.definition) ? block(next.content.definition.script, 200_000) : '' }, category = script ? categoryOf(next.content.category, categories) ?? 'other' : '', suggested = script && typeof override(comments, owner)?.category !== 'string' ? suggest(about, categories, category) : '';
         // Empfohlen und geprüft bestimmt nur, wem das Repository gehört. Geprüft gilt dem Inhalt: Schickt der Verfasser einen anderen, fällt es weg.
         const pinned = labels.has(Pinned), approval = ownWord(comments, owner, 'checked');
         const { blocked, risky, risks } = inspect(next, patterns);
         if (blocked.length) { await turnDown(issue, `Darin steht etwas, das nicht öffentlich sein darf:\n${blocked.slice(0, 10).map(b => '- ' + b.replace(/[`<>@#]/g, ' ')).join('\n')}\n\nAlte Fassungen eines Issues bleiben auf GitHub sichtbar. War es echt, ändere das Kennwort oder den Schlüssel.`); await github.blank(issue.number); return; }
         const print = e => sha(JSON.stringify({ ...e, news: '', bastion: '' })), same = print(next), base = print(plain), sent = Hash.test(meta.hash ?? '') ? meta.hash : '';
-        if (old && old.same === same) { old.base ??= base; old.sent = sent; Object.assign(old, { category, suggested, risky, risks, pinned, checked: old.base === approval?.base ? approval.at : '' }); delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
+        if (old && old.same === same) { old.base ??= base; old.sent = sent; Object.assign(old, { risky, risks, pinned, checked: old.base === approval?.base ? approval.at : '' }); delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
         const hidden = state.hidden[issue.number], back = !old && hidden?.same === same && hidden.key === key ? hidden : null, adjusted = old?.base === base;
         const mine = [...index.values()].filter(e => e.authorId === author), [most, daily] = author === owner ? [OwnerEntries, OwnerVersionsADay] : [MaxEntries, MaxVersionsADay]; if (!old && mine.length >= most) refuse(`Mehr als ${most} Einträge je Konto gehen nicht.`);
         if (!back && !adjusted && mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= daily) refuse(`Mehr als ${daily} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
@@ -217,7 +198,7 @@ export async function run({ github, files, patterns, categories, now = Date.now(
         const number = back?.version ?? Math.max(old?.version ?? 0, state.numbers[key] ?? 0) + 1, at = back?.changed ?? new Date(now).toISOString(), text = JSON.stringify({ ...next, version: number }), hash = sha(text);
         files.write(`entries/${key}.json`, text); files.write(`versions/${key}/${number}.json`, text); state.numbers[key] = number; delete state.refused[issue.number]; delete state.hidden[issue.number];
         const versions = [{ number, at, news: next.news, hash, bastion: next.bastion }, ...(old?.versions ?? [])]; for (const v of versions.splice(KeepVersions)) files.remove(`versions/${key}/${v.number}.json`);
-        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, category, suggested, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, risks, pinned, checked: base === approval?.base ? approval.at : '', same, base });
+        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, risks, pinned, checked: base === approval?.base ? approval.at : '', same, base });
         log(`Issue ${issue.number}: ${next.kind} ${key}, Fassung ${number}`); await settle(issue, labels, Kinds[next.kind]);
     }
 

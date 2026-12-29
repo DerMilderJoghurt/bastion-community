@@ -30,7 +30,7 @@ In Bastion am Eintrag auf **Melden**. Schon bei der ersten Meldung bekommt der B
 ## Was der Betreiber darf
 
 - Einträge, Wünsche und ganze Konten ausblenden und wieder einblenden, Einträge löschen.
-- Name, Beschreibung, Hersteller, Tags und Kategorie eines Eintrags anpassen. Inhalt, Verfasser und Lizenz bleiben, und die Anpassung steht als Kommentar im Issue.
+- Name, Beschreibung, Hersteller und Tags eines Eintrags anpassen. Inhalt, Verfasser und Lizenz bleiben, und die Anpassung steht als Kommentar im Issue.
 
 ## Lizenz
 
@@ -45,6 +45,5 @@ Was du teilst, gibst du unter [CC0 1.0](LICENSE) frei: Jeder darf es benutzen, �
 | `index.json`, `wishes.json` | Verzeichnisse, die Bastion liest |
 | `notice.json` | Ankündigung für die Seite Community in Bastion |
 | `check/` | die Prüfung und ihre Tests |
-| `check/categories.json` | Kategorien für Skripte und die Wörter für den Vorschlag |
 
 Die Einträge und Verzeichnisse schreibt nur der Workflow. Pull Requests mit Einträgen nehmen wir nicht an.

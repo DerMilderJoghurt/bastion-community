@@ -36,4 +36,4 @@ const files = {
     read: path => existsSync(place(path)) ? readFileSync(place(path), 'utf8') : null, remove: path => rmSync(place(path), { force: true }),
     write(path, text) { mkdirSync(dirname(place(path)), { recursive: true }); writeFileSync(place(path), text); },
 };
-console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), categories: JSON.parse(readFileSync(resolve(import.meta.dirname, 'categories.json'), 'utf8')).categories, full: FULL === 'true', owner: Number(owner) || 0, ownerName }));
+console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), full: FULL === 'true', owner: Number(owner) || 0, ownerName }));
