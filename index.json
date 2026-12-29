@@ -1,42 +1,4 @@
 {
  "about": "Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.",
- "entries": [
-  {
-   "key": "163208385/d67eb8b2-df5b-8181-a700-3e9609a6795e",
-   "id": "d67eb8b2-df5b-8181-a700-3e9609a6795e",
-   "kind": "script",
-   "name": "Close vlc",
-   "description": "This PowerShell script closes the VLC media player application gracefully.\n\nQuelle: https://github.com/fleschutz/PowerShell/blob/main/scripts/close-vlc.ps1",
-   "vendor": "",
-   "systems": [
-    "windows"
-   ],
-   "tags": [],
-   "author": "DerMilderJoghurt",
-   "authorId": 163208385,
-   "version": 1,
-   "hash": "e3158ef871449464337ce1cf4f2a57ef386340400f1fa557fdab018e5dabe68f",
-   "bastion": "0.111.0",
-   "news": "",
-   "issue": 1,
-   "created": "2026-12-29T09:58:51.532Z",
-   "changed": "2026-12-29T09:58:51.532Z",
-   "up": 0,
-   "works": [],
-   "versions": [
-    {
-     "number": 1,
-     "at": "2026-12-29T09:58:51.532Z",
-     "news": "",
-     "hash": "e3158ef871449464337ce1cf4f2a57ef386340400f1fa557fdab018e5dabe68f",
-     "bastion": "0.111.0"
-    }
-   ],
-   "parts": [],
-   "reports": 0,
-   "sent": "c3f3ba2f4fa6d6faecd88d9603bc551270c670841bba800a2d102c7b276fff7e",
-   "risky": false,
-   "same": "c3f3ba2f4fa6d6faecd88d9603bc551270c670841bba800a2d102c7b276fff7e"
-  }
- ]
+ "entries": []
 }
