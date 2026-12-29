@@ -1,0 +1,551 @@
+{
+ "about": "Alle Kategorien, auch die beim Teilen angelegten. key bleibt gleich. Schreibt nur der Workflow.",
+ "categories": [
+  {
+   "key": "backup",
+   "name": "Backup",
+   "en": "Backup",
+   "aliases": [
+    "Backups",
+    "Sicherung",
+    "Datensicherung",
+    "Sicherungen"
+   ],
+   "words": [
+    "backup",
+    "sicherung",
+    "datensicherung",
+    "restore",
+    "wiederherstell",
+    "veeam",
+    "wbadmin",
+    "vssadmin",
+    "schattenkopie",
+    "checkpoint-computer",
+    "get-wbjob",
+    "get-wbsummary",
+    "rsnapshot",
+    "borg",
+    "restic"
+   ],
+   "count": 0
+  },
+  {
+   "key": "services",
+   "name": "Dienste",
+   "en": "Services",
+   "aliases": [
+    "Dienst",
+    "Service"
+   ],
+   "words": [
+    "dienst",
+    "dienste",
+    "get-service",
+    "restart-service",
+    "start-service",
+    "stop-service",
+    "set-service",
+    "new-service",
+    "systemctl",
+    "launchctl",
+    "sc.exe"
+   ],
+   "count": 0
+  },
+  {
+   "key": "network",
+   "name": "Netzwerk",
+   "en": "Network",
+   "aliases": [
+    "Netz",
+    "Networking",
+    "Netzwerke"
+   ],
+   "words": [
+    "netzwerk",
+    "network",
+    "ping",
+    "dns",
+    "dhcp",
+    "wlan",
+    "wifi",
+    "vlan",
+    "vpn",
+    "ip-adresse",
+    "ipconfig",
+    "netsh",
+    "nslookup",
+    "traceroute",
+    "test-connection",
+    "test-netconnection",
+    "get-netadapter",
+    "get-netipaddress",
+    "get-dnsclient",
+    "resolve-dnsname",
+    "speedtest",
+    "wake on lan"
+   ],
+   "count": 0
+  },
+  {
+   "key": "security",
+   "name": "Sicherheit",
+   "en": "Security",
+   "aliases": [],
+   "words": [
+    "sicherheit",
+    "security",
+    "firewall",
+    "defender",
+    "virus",
+    "viren",
+    "malware",
+    "bitlocker",
+    "manage-bde",
+    "laps",
+    "zertifikat",
+    "certificate",
+    "tpm",
+    "get-mpcomputerstatus",
+    "start-mpscan",
+    "get-bitlockervolume",
+    "get-netfirewall",
+    "smbv1",
+    "härtung",
+    "hardening",
+    "fail2ban"
+   ],
+   "count": 0
+  },
+  {
+   "key": "updates",
+   "name": "Updates",
+   "en": "Updates",
+   "aliases": [
+    "Update",
+    "Patches",
+    "Patchmanagement"
+   ],
+   "words": [
+    "update",
+    "patch",
+    "hotfix",
+    "windows update",
+    "wsus",
+    "get-hotfix",
+    "get-windowsupdate",
+    "install-windowsupdate",
+    "usoclient",
+    "wuauserv",
+    "apt-get upgrade",
+    "apt upgrade",
+    "softwareupdate"
+   ],
+   "count": 0
+  },
+  {
+   "key": "software",
+   "name": "Software",
+   "en": "Software",
+   "aliases": [
+    "Programme",
+    "Anwendungen",
+    "Apps",
+    "Applications"
+   ],
+   "words": [
+    "software",
+    "programm",
+    "installier",
+    "deinstallier",
+    "uninstall",
+    "winget",
+    "msiexec",
+    "chocolatey",
+    "homebrew",
+    "brew install",
+    "get-appxpackage",
+    "remove-appxpackage",
+    "browser",
+    "install-package"
+   ],
+   "count": 0
+  },
+  {
+   "key": "users",
+   "name": "Benutzer und Rechte",
+   "en": "Users and permissions",
+   "aliases": [
+    "Benutzer",
+    "Rechte",
+    "Benutzerverwaltung"
+   ],
+   "words": [
+    "benutzer",
+    "konto",
+    "konten",
+    "user account",
+    "local user",
+    "gruppe",
+    "berechtigung",
+    "rechte",
+    "administratoren",
+    "get-localuser",
+    "new-localuser",
+    "set-localuser",
+    "get-localgroup",
+    "add-localgroupmember",
+    "icacls",
+    "get-acl",
+    "set-acl",
+    "net user",
+    "useradd",
+    "usermod"
+   ],
+   "count": 0
+  },
+  {
+   "key": "active-directory",
+   "name": "Active Directory",
+   "en": "Active Directory",
+   "aliases": [
+    "AD",
+    "Domäne",
+    "Gruppenrichtlinien"
+   ],
+   "words": [
+    "active directory",
+    "activedirectory",
+    "domäne",
+    "domain controller",
+    "domänencontroller",
+    "gruppenrichtlinie",
+    "gpo",
+    "gpupdate",
+    "gpresult",
+    "get-aduser",
+    "get-adcomputer",
+    "get-adgroup",
+    "get-addomain",
+    "search-adaccount",
+    "repadmin",
+    "dcdiag",
+    "fsmo",
+    "test-computersecurechannel"
+   ],
+   "count": 0
+  },
+  {
+   "key": "microsoft-365",
+   "name": "Microsoft 365",
+   "en": "Microsoft 365",
+   "aliases": [
+    "M365",
+    "Office 365",
+    "Entra",
+    "Exchange"
+   ],
+   "words": [
+    "microsoft 365",
+    "office 365",
+    "m365",
+    "entra",
+    "azure ad",
+    "azuread",
+    "exchange",
+    "sharepoint",
+    "onedrive",
+    "teams",
+    "intune",
+    "connect-mggraph",
+    "connect-exchangeonline",
+    "get-mailbox",
+    "dsregcmd"
+   ],
+   "count": 0
+  },
+  {
+   "key": "printers",
+   "name": "Drucker",
+   "en": "Printers",
+   "aliases": [
+    "Drucken",
+    "Printer"
+   ],
+   "words": [
+    "drucker",
+    "druckerwarteschlange",
+    "druckwarteschlange",
+    "printer",
+    "print spooler",
+    "spooler",
+    "get-printer",
+    "add-printer",
+    "remove-printer",
+    "get-printjob",
+    "lpstat",
+    "cups"
+   ],
+   "count": 0
+  },
+  {
+   "key": "storage",
+   "name": "Datenträger und Dateien",
+   "en": "Disks and files",
+   "aliases": [
+    "Datenträger",
+    "Dateien",
+    "Speicher",
+    "Festplatten",
+    "Files"
+   ],
+   "words": [
+    "datenträger",
+    "festplatte",
+    "laufwerk",
+    "speicherplatz",
+    "freier speicher",
+    "disk",
+    "partition",
+    "raid",
+    "smart",
+    "chkdsk",
+    "diskpart",
+    "get-volume",
+    "get-disk",
+    "get-physicaldisk",
+    "repair-volume",
+    "ordnergröße",
+    "dateien",
+    "freigabe",
+    "get-smbshare",
+    "robocopy",
+    "df -h",
+    "smartctl"
+   ],
+   "count": 0
+  },
+  {
+   "key": "cleanup",
+   "name": "Aufräumen",
+   "en": "Cleanup",
+   "aliases": [
+    "Bereinigung",
+    "Wartung",
+    "Maintenance"
+   ],
+   "words": [
+    "aufräum",
+    "aufraeum",
+    "bereinig",
+    "cleanup",
+    "clean up",
+    "temporäre",
+    "temp-dateien",
+    "papierkorb",
+    "clear-recyclebin",
+    "cleanmgr",
+    "startcomponentcleanup",
+    "alte profile",
+    "cache leeren"
+   ],
+   "count": 0
+  },
+  {
+   "key": "hardware",
+   "name": "Hardware und Inventar",
+   "en": "Hardware and inventory",
+   "aliases": [
+    "Inventar",
+    "Inventory",
+    "Treiber"
+   ],
+   "words": [
+    "hardware",
+    "inventar",
+    "inventory",
+    "seriennummer",
+    "bios",
+    "uefi",
+    "firmware",
+    "treiber",
+    "driver",
+    "akku",
+    "battery",
+    "monitor",
+    "arbeitsspeicher",
+    "prozessor",
+    "win32_bios",
+    "win32_computersystem",
+    "win32_processor",
+    "pnputil",
+    "get-pnpdevice",
+    "dmidecode",
+    "temperatur"
+   ],
+   "count": 0
+  },
+  {
+   "key": "monitoring",
+   "name": "Überwachung",
+   "en": "Monitoring",
+   "aliases": [
+    "Checks",
+    "Prüfungen"
+   ],
+   "words": [
+    "überwach",
+    "monitoring",
+    "ereignisprotokoll",
+    "eventlog",
+    "event log",
+    "get-winevent",
+    "get-eventlog",
+    "auslastung",
+    "performance",
+    "get-counter",
+    "uptime",
+    "laufzeit",
+    "journalctl",
+    "schwellwert",
+    "alarm"
+   ],
+   "count": 0
+  },
+  {
+   "key": "system",
+   "name": "Systemeinstellungen",
+   "en": "System settings",
+   "aliases": [
+    "Einstellungen",
+    "Windows",
+    "Konfiguration",
+    "Settings"
+   ],
+   "words": [
+    "einstellung",
+    "registry",
+    "registrierung",
+    "neustart",
+    "reboot",
+    "herunterfahren",
+    "shutdown",
+    "restart-computer",
+    "zeitzone",
+    "uhrzeit",
+    "w32tm",
+    "energie",
+    "powercfg",
+    "autostart",
+    "geplante aufgabe",
+    "scheduledtask",
+    "schtasks",
+    "set-itemproperty",
+    "sfc /scannow",
+    "dism",
+    "sprache",
+    "hostname",
+    "rename-computer"
+   ],
+   "count": 0
+  },
+  {
+   "key": "servers",
+   "name": "Server und Datenbanken",
+   "en": "Servers and databases",
+   "aliases": [
+    "Server",
+    "Datenbanken",
+    "Datenbank",
+    "Webserver",
+    "Databases"
+   ],
+   "words": [
+    "datenbank",
+    "database",
+    "sql server",
+    "sqlcmd",
+    "mysql",
+    "mariadb",
+    "postgres",
+    "invoke-sqlcmd",
+    "webserver",
+    "iis",
+    "apache",
+    "nginx",
+    "get-website",
+    "get-windowsfeature",
+    "install-windowsfeature",
+    "terminalserver",
+    "rds"
+   ],
+   "count": 0
+  },
+  {
+   "key": "virtualization",
+   "name": "Virtualisierung und Container",
+   "en": "Virtualization and containers",
+   "aliases": [
+    "Virtualisierung",
+    "Hyper-V",
+    "VMware",
+    "Docker",
+    "Container"
+   ],
+   "words": [
+    "virtualisierung",
+    "virtuelle maschine",
+    "hyper-v",
+    "get-vm",
+    "start-vm",
+    "checkpoint-vm",
+    "vmware",
+    "esxi",
+    "proxmox",
+    "docker",
+    "container",
+    "podman",
+    "kubernetes",
+    "wsl"
+   ],
+   "count": 0
+  },
+  {
+   "key": "remote-access",
+   "name": "Fernzugriff",
+   "en": "Remote access",
+   "aliases": [
+    "Fernwartung",
+    "Remote"
+   ],
+   "words": [
+    "fernzugriff",
+    "fernwartung",
+    "remotedesktop",
+    "remote desktop",
+    "rdp",
+    "mstsc",
+    "ssh",
+    "winrm",
+    "enable-psremoting",
+    "teamviewer",
+    "anydesk",
+    "rustdesk"
+   ],
+   "count": 0
+  },
+  {
+   "key": "other",
+   "name": "Sonstiges",
+   "en": "Other",
+   "aliases": [
+    "Andere",
+    "Misc",
+    "Allgemein"
+   ],
+   "words": [],
+   "count": 0
+  }
+ ]
+}

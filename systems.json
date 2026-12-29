@@ -1,0 +1,61 @@
+{
+ "about": "Alle Systeme, auch die beim Teilen angelegten. key bleibt gleich. Schreibt nur der Workflow.",
+ "systems": [
+  {
+   "key": "windows",
+   "name": "Windows",
+   "en": "Windows",
+   "aliases": [
+    "Microsoft Windows",
+    "Win"
+   ],
+   "count": 0
+  },
+  {
+   "key": "linux",
+   "name": "Linux",
+   "en": "Linux",
+   "aliases": [],
+   "count": 0
+  },
+  {
+   "key": "macos",
+   "name": "macOS",
+   "en": "macOS",
+   "aliases": [
+    "Mac",
+    "Mac OS",
+    "OS X",
+    "Apple macOS"
+   ],
+   "count": 0
+  },
+  {
+   "key": "opnsense",
+   "name": "OPNsense",
+   "en": "OPNsense",
+   "aliases": [],
+   "count": 0
+  },
+  {
+   "key": "mikrotik",
+   "name": "MikroTik",
+   "en": "MikroTik",
+   "aliases": [
+    "RouterOS",
+    "MikroTik RouterOS"
+   ],
+   "count": 0
+  },
+  {
+   "key": "snmp",
+   "name": "SNMP-Geräte",
+   "en": "SNMP devices",
+   "aliases": [
+    "SNMP",
+    "SNMP-Gerät"
+   ],
+   "count": 0
+  }
+ ]
+}
