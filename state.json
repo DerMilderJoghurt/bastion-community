@@ -1,5 +1,5 @@
 {
- "since": "2026-12-29T21:14:40.961Z",
+ "since": "2026-12-29T21:15:27.386Z",
  "numbers": {
   "163208385/d67eb8b2-df5b-8181-a700-3e9609a6795e": 1,
   "163208385/d1ce4c8a-451b-8f2d-a3f9-05dbd1140ec4": 1,
@@ -10,11 +10,7 @@
  "hidden": {},
  "muted": [],
  "wished": {},
- "notice": {
-  "text": "Test",
-  "at": "2026-12-29T21:14:30Z",
-  "until": ""
- },
+ "notice": null,
  "categories": [],
  "systems": [],
  "order": {}
