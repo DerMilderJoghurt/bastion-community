@@ -17,6 +17,13 @@ func rawAddress(u string) string {
 	return strings.Replace(u, "https://raw.githubusercontent.com", os.Getenv("FAKE_GITHUB")+"/raw", 1)
 }
 
-func show(address string) error { fmt.Println(address); return nil }
+// window zeigt im Testbau das echte Fenster, falls verlangt.
+var window func(address string) error
 
-func detach() bool { return false }
+func show(address string) error {
+	fmt.Println(address)
+	if window != nil {
+		return window(address)
+	}
+	return nil
+}

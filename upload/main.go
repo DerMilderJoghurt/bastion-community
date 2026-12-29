@@ -1,6 +1,6 @@
 // Bastion Community Upload: lädt Skripte aus einem GitHub-Repository, von einem Link oder aus Dateien in die Community von Bastion RMM.
 //
-// Das Programm öffnet einen Dienst nur auf diesem PC und zeigt seine Oberfläche in einem Fenster des Browsers. Sind alle Fenster zu, beendet es sich.
+// Das Programm öffnet einen Dienst nur auf diesem PC. Die Oberfläche zeigt am Mac ein eigenes Fenster, unter Windows ein Fenster von Edge. Sind alle Fenster zu, beendet es sich.
 package main
 
 import (
@@ -41,6 +41,11 @@ const (
 
 var kinds = map[string]string{".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png"}
 
+var (
+	sending atomic.Bool // gerade läuft ein Upload
+	atEnd   = func() {} // räumt auf, am Mac beendet macOS das Programm an run vorbei
+)
+
 type server struct {
 	key, host string
 	dir       string
@@ -51,9 +56,6 @@ type server struct {
 }
 
 func main() {
-	if detach() {
-		return
-	}
 	if err := run(); err != nil {
 		log.Print(err)
 		tell("Das Programm konnte nicht starten: " + err.Error())
@@ -90,7 +92,8 @@ func run() error {
 	if err := os.WriteFile(running, []byte(address), 0o600); err != nil {
 		return err
 	}
-	defer os.Remove(running)
+	atEnd = func() { _ = os.Remove(running) }
+	defer atEnd()
 	web := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = web.Serve(listener) }()
 	if err := show(address); err != nil {
@@ -140,6 +143,7 @@ func (s *server) handler() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/state", s.state)
 	api.HandleFunc("PUT /api/settings", s.saveSettings)
+	api.HandleFunc("PUT /api/sending", setSending)
 	api.HandleFunc("GET /api/alive", s.alive)
 	api.HandleFunc("GET /api/wait", wait)
 	api.HandleFunc("GET /api/fetch", fetch)
@@ -147,6 +151,7 @@ func (s *server) handler() http.Handler {
 	api.HandleFunc("POST /api/login/poll", s.loginPoll)
 	api.HandleFunc("POST /api/login/token", s.loginToken)
 	api.HandleFunc("POST /api/logout", s.logout)
+	api.HandleFunc("DELETE /api/issue/{owner}/{repo}/{number}", s.github.deleteIssue)
 	api.HandleFunc("/api/gh/", s.github.proxy)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -215,6 +220,18 @@ func (s *server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "Die Einstellungen ließen sich nicht speichern: "+err.Error())
 		return
 	}
+	answer(w, map[string]bool{"ok": true})
+}
+
+// setSending merkt sich, ob ein Upload läuft: Dann fragt das Fenster vor dem Schließen nach, und der Computer bleibt wach.
+func setSending(w http.ResponseWriter, r *http.Request) {
+	var on bool
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 100)).Decode(&on) != nil {
+		fail(w, http.StatusBadRequest, "Unbekannte Angabe.")
+		return
+	}
+	sending.Store(on)
+	keepAwake(on)
 	answer(w, map[string]bool{"ok": true})
 }
 

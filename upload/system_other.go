@@ -25,3 +25,5 @@ func deleteSecret() error {
 	return nil
 }
 func tell(text string) { fmt.Fprintln(os.Stderr, text) }
+
+func keepAwake(bool) {}

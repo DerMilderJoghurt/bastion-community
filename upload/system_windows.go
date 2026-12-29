@@ -70,3 +70,5 @@ func tell(text string) {
 	title, _ := syscall.UTF16PtrFromString(appName)
 	_, _, _ = messageBox.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(title)), 0x10)
 }
+
+func keepAwake(bool) {}

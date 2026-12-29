@@ -20,9 +20,9 @@ export async function download(url) {
 }
 
 /** Fragt GitHub. Bremst es, wartet das Tool so lange, wie GitHub verlangt. onWait bekommt die Sekunden. */
-export async function github(method, path, body, { raw = false, onWait, tries = 6 } = {}) {
+export async function github(method, path, body, { raw = false, onWait, tries = 6, base = '/api/gh' } = {}) {
     for (let attempt = 1; ; attempt++) {
-        const r = await ask('/api/gh' + path, { method, headers: raw ? { Accept: 'application/vnd.github.raw+json' } : {}, body: body === undefined ? undefined : JSON.stringify(body) });
+        const r = await ask(base + path, { method, headers: raw ? { Accept: 'application/vnd.github.raw+json' } : {}, body: body === undefined ? undefined : JSON.stringify(body) });
         if (r.ok) return r.status === 204 ? null : raw ? new Uint8Array(await r.arrayBuffer()) : r.json();
         const text = await said(r), slow = r.status === 429 || r.status === 403 && (r.headers.has('Retry-After') || r.headers.get('X-RateLimit-Remaining') === '0' || /rate limit|abuse/i.test(text));
         if (slow && attempt < tries) {

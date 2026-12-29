@@ -15,6 +15,7 @@ jobs:
         include:
           - { os: windows-latest, browser: chromium, channel: msedge }
           - { os: macos-latest, browser: webkit, channel: '' }
+          - { os: macos-15-intel, browser: webkit, channel: '' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -42,6 +43,15 @@ jobs:
           address=$(cat "$dir/Bastion Community Upload/running"); base=${address%%/#*}
           curl -sf -H "X-Key: ${address##*#}" "$base/api/state" | grep '"version"'
           if [ "$RUNNER_OS" = Windows ]; then tasklist | grep -i msedge | head -2; taskkill //F //IM tool.exe; else pkill tool.exe; fi
+      - name: Fenster am Mac
+        if: runner.os == 'macOS'
+        run: |
+          go install github.com/tc-hib/go-winres@v0.3.3 && go install github.com/randall77/makefat@latest && TAGS=dev ./build.sh
+          mkdir "$RUNNER_TEMP/dev" && unzip -q dist/Bastion-Community-Upload-Mac.zip -d "$RUNNER_TEMP/dev"
+          node test/mac.mjs "$RUNNER_TEMP/dev/Bastion Community Upload.app" "$RUNNER_TEMP/fenster.png"
+      - name: Bilder vom Fenster
+        if: always() && runner.os == 'macOS'
+        run: for f in "$RUNNER_TEMP"/fenster*.png; do sips -s format jpeg -s formatOptions 50 -Z 1300 "$f" --out bild.jpg > /dev/null && echo "BILD $(basename "$f") $(base64 -i bild.jpg | tr -d '\n')"; done
       - name: Durchklicken
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.56 && if [ "$BROWSER" = webkit ]; then npx playwright install webkit; fi
@@ -49,8 +59,9 @@ jobs:
       - name: Fertige App für den Mac
         if: runner.os == 'macOS'
         run: |
-          go install github.com/tc-hib/go-winres@v0.3.3 && go install github.com/randall77/makefat@latest && ./build.sh
+          ./build.sh
           cd "$RUNNER_TEMP" && unzip -q "$GITHUB_WORKSPACE/upload/dist/Bastion-Community-Upload-Mac.zip" && app="Bastion Community Upload.app" && codesign --verify --deep --strict --verbose=2 "$app" && lipo -archs "$app/Contents/MacOS/bastion-community-upload"
-          open "$app" && sleep 6 && address=$(cat "$HOME/Library/Application Support/Bastion Community Upload/running") && curl -sf -H "X-Key: ${address##*#}" "${address%%/#*}/api/state" | grep '"version"'
+          running="$HOME/Library/Application Support/Bastion Community Upload/running"; answers() { address=$(cat "$running") && curl -sf -H "X-Key: ${address##*#}" "${address%%/#*}/api/state" | grep '"version"'; }
+          open "$app" && sleep 6 && answers
           # Ein zweiter Doppelklick startet kein zweites Programm.
-          open "$app" && sleep 4 && test "$(pgrep -f MacOS/bastion-community-upload | wc -l | tr -d ' ')" = 1 && pkill -f MacOS/bastion-community-upload
+          open "$app" && sleep 3 && test "$(pgrep -f MacOS/bastion-community-upload | wc -l | tr -d ' ')" = 1 && pkill -f MacOS/bastion-community-upload

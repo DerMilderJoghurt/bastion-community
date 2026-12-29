@@ -26,5 +26,3 @@ func show(address string) error {
 	}
 	return nil
 }
-
-func detach() bool { return false }

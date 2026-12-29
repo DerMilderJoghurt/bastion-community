@@ -49,3 +49,4 @@ pre { margin: 6px 0 0; max-height: 320px; overflow: auto; background: var(--app)
 .code { font: 700 30px/1.2 Consolas, Menlo, monospace; letter-spacing: 3px; text-align: center; padding: 14px; background: var(--app); border-radius: 10px; user-select: all; }
 ul.finds { margin: 6px 0 0; padding-left: 18px; } ul.finds code { font: 12px Consolas, Menlo, monospace; word-break: break-all; }
 #drop { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; font-size: 24px; font-weight: 600; background: var(--brand-soft); backdrop-filter: blur(4px); border: 3px dashed var(--brand); pointer-events: none; }
+#old { margin-top: 14px; }

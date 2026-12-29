@@ -2,7 +2,7 @@ import * as core from './core.mjs';
 import { Problem, download, github, local, stayAlive, wait } from './api.js';
 
 const $ = id => document.getElementById(id), DefaultRepo = 'DerMilderJoghurt/bastion-community';
-const app = { version: '', account: null, settings: {}, patterns: null, index: [], items: [], sending: false, stop: false, results: null, mineChosen: new Set() };
+const app = { version: '', account: null, settings: {}, patterns: null, index: [], items: [], sending: false, stop: false, results: null, mineChosen: new Set(), erased: new Set() };
 const many = (n, one, more) => `${n.toLocaleString('de-DE')} ${n === 1 ? one : more}`;
 const repoOf = () => app.settings.repo || DefaultRepo;
 
@@ -13,6 +13,9 @@ function h(tag, props = {}, ...children) {
     e.append(...children.flat(9).filter(c => c !== null && c !== undefined && c !== false)); return e;
 }
 const link = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text);
+async function copyText(value) {
+    try { await navigator.clipboard.writeText(value); return true; } catch { const area = h('textarea', { value }); $('dialog').append(area); area.select(); const ok = document.execCommand('copy'); area.remove(); return ok; }
+}
 function notice(text) { $('notice').hidden = !text; $('notice').replaceChildren(...(text ? [h('span', {}, text), h('button.plain', { onclick: () => notice('') }, 'Schließen')] : [])); if (text) $('notice').scrollIntoView({ block: 'nearest' }); }
 async function busy(button, work) { const text = button.textContent; button.disabled = true; notice(''); try { return await work(t => { button.textContent = t; }); } catch (e) { report(e); } finally { button.disabled = false; button.textContent = text; } }
 function report(e) { if (!(e instanceof Problem)) console.error(e); if (e.status === 401) { app.account = null; head(); } notice(e instanceof Problem ? e.message : 'Das hat nicht geklappt: ' + e.message); }
@@ -45,18 +48,19 @@ async function signIn() {
     let run = true; d.addEventListener('close', () => { run = false; }, { once: true });
     try {
         const code = await local('login', 'POST'); let every = code.interval, open = /^https:\/\/github\.com\//.test(code.page) ? code.page : 'https://github.com/login/device';
-        const copy = h('button', { onclick: async () => { await navigator.clipboard.writeText(code.code); copy.textContent = 'Kopiert'; } }, 'Code kopieren');
+        const copy = h('button', { onclick: async () => { copy.textContent = await copyText(code.code) ? 'Kopiert' : 'Bitte von Hand kopieren'; } }, 'Code kopieren');
         box.replaceChildren(h('p', {}, 'Öffne die Seite von GitHub und gib dort diesen Code ein:'), h('div.code', {}, code.code), h('div.row', { style: 'margin-top:12px' }, copy, h('button.main', { onclick: () => window.open(open, '_blank', 'noopener') }, 'GitHub öffnen')), h('p.muted.small', {}, 'Danach geht es hier von selbst weiter. Dein Kennwort sieht dieses Programm nie, die Anmeldung liegt verschlüsselt auf diesem Computer.'));
         while (run) { await wait(every * 1000); if (!run) return; const r = await local('login/poll', 'POST'); if (r.account) return await done(r.account); every = r.interval ?? every; }
     } catch (e) { if (run) problem.replaceChildren(h('div.note.bad', {}, e.message)); }
 }
 
 /** Liest Verzeichnis und Prüfmuster der Community. */
+/** Lädt das Verzeichnis. Was hier gerade gelöscht wurde, steht dort noch bis zum nächsten Abgleich und bleibt draußen. */
 async function community() {
     const base = `/repos/${repoOf()}/contents/`, parse = b => JSON.parse(new TextDecoder().decode(b));
     try {
         const [index, patterns] = await Promise.all([github('GET', base + 'index.json', undefined, { raw: true }), app.patterns ? null : github('GET', base + 'check/patterns.json', undefined, { raw: true })]);
-        app.index = parse(index).entries; if (patterns) app.patterns = parse(patterns);
+        app.index = parse(index).entries.filter(e => !app.erased.has(e.issue)); if (patterns) app.patterns = parse(patterns);
     } catch (e) { if (e instanceof Problem && e.status !== 404) throw e; throw new Problem(`${repoOf()} ist kein Community-Repo von Bastion.`, 404); }
 }
 const mine = () => app.account ? app.index.filter(e => e.authorId === app.account.id) : [];
@@ -233,7 +237,7 @@ function drawSend() {
 const showPrivate = list => dialog('Das kann jeder lesen', list.map(i => finds(i.name, 'warn', i.finds.private)));
 
 async function send(list) {
-    app.sending = true; app.stop = false; app.results = null; const started = Date.now(), errors = []; let done = 0, last = 0;
+    const tellSending = on => local('sending', 'PUT', on).catch(() => { }); app.sending = true; tellSending(true); app.stop = false; app.results = null; const started = Date.now(), errors = []; let done = 0, last = 0;
     const bar = h('progress', { max: list.length, value: 0 }), status = h('p', {}, ''), halt = h('button', { onclick: () => { app.stop = true; halt.disabled = true; halt.textContent = 'Hält an …'; } }, 'Anhalten');
     $('send-card').replaceChildren(h('h2', {}, 'Wird hochgeladen'), h('p', {}, bar), status, h('p.muted.small', {}, 'Lass dieses Fenster offen. Brichst du ab, geht es später an derselben Stelle weiter.'), h('div.row', { style: 'margin-top:12px' }, halt)); draw();
     const say = more => { status.textContent = `${done.toLocaleString('de-DE')} von ${list.length.toLocaleString('de-DE')}${more ? ', ' + more : ''}`; bar.value = done; };
@@ -253,7 +257,7 @@ async function send(list) {
     if (sent.length) { bar.removeAttribute('value'); await settle(sent, t => { status.textContent = t; }, started); }
     const good = list.filter(i => i.state?.kind === 'ok'), open = list.filter(i => i.state?.kind === 'new'), bad = list.filter(i => i.state?.kind === 'bad');
     app.results = h('div', {}, good.length > 0 && h('div.note.ok', {}, `${many(good.length, 'Skript steht', 'Skripte stehen')} jetzt in der Community. `, good.length === 1 && link(`https://github.com/${repoOf()}/issues/${good[0].known.issue}`, 'Auf GitHub ansehen')), open.length > 0 && h('div.note', {}, `${many(open.length, 'Skript ist', 'Skripte sind')} hochgeladen, die Prüfung läuft noch. Unter „Meine Einträge“ siehst du später, was angekommen ist.`), bad.length > 0 && h('div.note.bad', {}, h('strong', {}, `${many(bad.length, 'Skript kam', 'Skripte kamen')} nicht durch`), h('ul.finds', {}, bad.slice(0, 20).map(i => h('li', {}, `${i.name}: ${i.state.text}`)), bad.length > 20 && h('li', {}, `und ${bad.length - 20} weitere`))));
-    app.sending = false; for (const i of good) Object.assign(i, { chosen: false, news: '' }); await each(app.items, judge); draw();
+    app.sending = false; tellSending(false); for (const i of good) Object.assign(i, { chosen: false, news: '' }); await each(app.items, judge); draw();
 }
 
 /** Legt das Issue an oder ändert es. Alte Teile räumt es danach weg. */
@@ -296,18 +300,51 @@ function drawMine() {
     const every = h('input', { type: 'checkbox', title: 'Alle gezeigten auswählen', checked: list.every(e => chosen.has(e.issue)), onchange: () => { for (const e of list) if (every.checked) chosen.add(e.issue); else chosen.delete(e.issue); drawMine(); } });
     $('mine').replaceChildren(h('tr', {}, h('th.tight', {}, every), h('th', {}, 'Name'), h('th.tight', {}, 'Fassung'), h('th.tight', {}, 'Geändert'), h('th.tight', {}, 'Daumen hoch'), h('th.tight', {}, '')), ...list.map(e => { const box = h('input', { type: 'checkbox', checked: chosen.has(e.issue), 'aria-label': e.name, onchange: () => { if (box.checked) chosen.add(e.issue); else chosen.delete(e.issue); drawMine(); } }); return h('tr', {}, h('td.tight', {}, box), h('td.long', { title: e.description }, e.name), h('td.tight', {}, String(e.version)), h('td.tight', {}, new Date(e.changed).toLocaleDateString('de-DE')), h('td.tight', {}, String(e.up)), h('td.tight', {}, link(`https://github.com/${repoOf()}/issues/${e.issue}`, 'Auf GitHub'))); }));
 }
+const Emptied = 'Zurückgezogen. Der Inhalt wurde entfernt.';
+/** Löscht ein Issue ganz. Erlaubt GitHub das nicht, wird es geschlossen und geleert, dann kommt false zurück. */
+async function erase(number, onWait) {
+    const issues = `/repos/${repoOf()}/issues`, over = e => { if (e.status !== 404 && e.status !== 410) throw e; return true; };
+    try { if ((await github('DELETE', `/${repoOf()}/${number}`, undefined, { onWait, base: '/api/issue' })).deleted) return true; } catch (e) { return over(e); }
+    try {
+        await github('PATCH', `${issues}/${number}`, { state: 'closed', state_reason: 'not_planned', body: Emptied }, { onWait });
+        for (const c of await github('GET', `${issues}/${number}/comments?per_page=100`, undefined, { onWait })) if (c.user?.id === app.account.id && c.body?.startsWith('<!-- bastion:part ')) await github('DELETE', `${issues}/comments/${c.id}`, undefined, { onWait });
+        return false;
+    } catch (e) { return over(e); }
+}
+/** Fragt nach und löscht dann der Reihe nach. list = [{ issue, name, id? }] */
+function askErase(list, title, text, label) {
+    const status = h('p.muted', {}, ''), left = []; const go = h('button.danger', { onclick: () => busy(go, async () => {
+        try {
+            let done = 0; for (const e of list) {
+                if (!await erase(e.issue, s => { status.textContent = `GitHub bremst, weiter in ${s} Sekunden`; return $('dialog').open; })) left.push(e);
+                app.erased.add(e.issue); app.index = app.index.filter(x => x.issue !== e.issue); app.mineChosen.delete(e.issue); if (e.id && app.settings.sent) delete app.settings.sent[place(e.id)]; status.textContent = `${++done} von ${list.length}`; if (done < list.length) await wait(1000); if (!$('dialog').open) break;
+            }
+        } finally { await save(); drawMine(); }
+        closeDialog(); await refresh(); leftovers(!left.length);
+        if (left.length) dialog('Zurückgezogen, aber nicht gelöscht', [h('p', { style: 'margin-top:0' }, 'GitHub hat das Löschen nicht erlaubt, das darf nur, wem das Community-Repo gehört. Das Issue ist geschlossen und geleert, im Bearbeitungsverlauf zeigt GitHub den alten Inhalt aber weiter. Gehört das Repo dir, lösche es dort von Hand:'), h('ul', {}, left.slice(0, 50).map(e => h('li', {}, link(`https://github.com/${repoOf()}/issues/${e.issue}`, e.name))))], null, true);
+    }) }, label);
+    dialog(title, [h('p', { style: 'margin-top:0' }, text), status], [h('button', { onclick: closeDialog }, 'Abbrechen'), go], true);
+}
 function withdraw() {
-    const list = mine().filter(e => app.mineChosen.has(e.issue)), status = h('p.muted', {}, ''); const go = h('button.danger', { onclick: () => busy(go, async () => {
-        let done = 0; for (const e of list) { await github('PATCH', `/repos/${repoOf()}/issues/${e.issue}`, { state: 'closed', state_reason: 'not_planned' }, { onWait: s => { status.textContent = `GitHub bremst, weiter in ${s} Sekunden`; return $('dialog').open; } }); app.index = app.index.filter(x => x.issue !== e.issue); app.mineChosen.delete(e.issue); if (app.settings.sent) delete app.settings.sent[place(e.id)]; status.textContent = `${++done} von ${list.length}`; await wait(1000); if (!$('dialog').open) break; }
-        await save(); closeDialog(); drawMine(); await refresh();
-    }) }, 'Zurückziehen');
-    dialog(list.length === 1 ? `„${list[0].name}“ zurückziehen?` : `${many(list.length, 'Eintrag', 'Einträge')} zurückziehen?`, [h('p', { style: 'margin-top:0' }, 'Danach findet sie niemand mehr in der Community. Wer sie schon übernommen hat, behält sie. Auf GitHub bleibt der geschlossene Beitrag lesbar.'), status], [h('button', { onclick: closeDialog }, 'Abbrechen'), go], true);
+    const list = mine().filter(e => app.mineChosen.has(e.issue)); if (!list.length) return;
+    askErase(list, list.length === 1 ? `„${list[0].name}“ zurückziehen?` : `${many(list.length, 'Eintrag', 'Einträge')} zurückziehen?`, 'Danach findet sie niemand mehr in der Community, und das Issue auf GitHub wird gelöscht. Das lässt sich nicht rückgängig machen. Wer sie schon übernommen hat, behält sie. Frühere Stände der Dateien bleiben im Git-Verlauf des Repos.', 'Zurückziehen');
+}
+/** Aus Bastion zurückgezogene Einträge stehen noch als geschlossenes Issue da. Löschen kann sie nur der Besitzer des Repos. */
+async function leftovers(show = true) {
+    $('old').hidden = true; if (!show || !app.account || app.sending) return;
+    try {
+        const repo = repoOf(), me = app.account.id; if (!(await github('GET', `/repos/${repo}`)).permissions?.admin) return;
+        const list = (await github('GET', `/repos/${repo}/issues?state=closed&creator=${encodeURIComponent(app.account.login)}&per_page=100`)).filter(i => i.user?.id === me && !i.pull_request && (i.body === Emptied || i.body?.startsWith('<!-- bastion:entry '))).map(i => ({ issue: i.number, name: i.title }));
+        if (!list.length || repo !== repoOf() || app.account?.id !== me) return;
+        $('old').replaceChildren(h('span.grow.muted', {}, `${many(list.length, 'zurückgezogener Eintrag steht', 'zurückgezogene Einträge stehen')} auf GitHub noch als geschlossenes Issue.`), h('button.danger', { onclick: () => askErase(list, 'Geschlossene Issues löschen?', 'Das lässt sich nicht rückgängig machen. Hast du sie aus Bastion geteilt, kann Bastion 0.111.0 denselben Eintrag danach nicht noch einmal teilen.', 'Löschen') }, 'Auf GitHub löschen')); $('old').hidden = false;
+    } catch (e) { if (e.status === 401) report(e); }
 }
 
 // ---------- Start ----------
 function tab(name) { $('page-upload').hidden = name !== 'upload'; $('page-mine').hidden = name !== 'mine'; $('tab-upload').classList.toggle('on', name === 'upload'); $('tab-mine').classList.toggle('on', name === 'mine'); if (name === 'mine') drawMine(); }
-$('tab-upload').onclick = () => tab('upload'); $('tab-mine').onclick = () => { tab('mine'); if (!app.sending) community().then(drawMine, report); };
-$('dialog').addEventListener('close', () => $('dialog').replaceChildren());
+$('tab-upload').onclick = () => tab('upload'); $('tab-mine').onclick = () => { tab('mine'); if (!app.sending) { community().then(drawMine, report); leftovers(); } };
+// Das Ereignis kommt verzögert, da kann schon das nächste Fenster offen sein.
+$('dialog').addEventListener('close', () => { if (!$('dialog').open) $('dialog').replaceChildren(); });
 $('repo').onclick = () => { if (!app.sending) chooseRepo(); }; $('account').onclick = () => { if (!app.sending) signIn(); };
 $('source').onsubmit = e => { e.preventDefault(); if (!$('link').value.trim()) return; busy($('load'), async say => { say('Lädt …'); await loadLink($('link').value); $('link').value = ''; }); };
 $('pick').onclick = () => $('files').click(); $('files').onchange = async () => { const files = [...$('files').files]; $('files').value = ''; notice(''); try { await loadFiles(files); } catch (e) { report(e); } };

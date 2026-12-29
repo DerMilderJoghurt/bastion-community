@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -215,6 +216,84 @@ func (g *github) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(response.StatusCode)
 	_, _ = io.Copy(w, response.Body)
+}
+
+// deleteIssue löscht ein eigenes Issue ganz, samt altem Inhalt. Das kann GitHub nur über GraphQL, und nur dem Besitzer des Repositorys erlaubt es das.
+func (g *github) deleteIssue(w http.ResponseWriter, r *http.Request) {
+	path := "/repos/" + r.PathValue("owner") + "/" + r.PathValue("repo") + "/issues/" + r.PathValue("number")
+	if !writable.MatchString(path) || strings.Contains(path, "..") {
+		fail(w, http.StatusBadRequest, "Dieses Issue gibt es nicht.")
+		return
+	}
+	token, err := g.token()
+	if errors.Is(err, errLost) || err == nil && token == "" {
+		fail(w, http.StatusUnauthorized, errLost.Error())
+		return
+	} else if err != nil {
+		fail(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	// ask liefert false, wenn die Antwort schon geschrieben ist.
+	ask := func(method, path string, body io.Reader, into any) bool {
+		response, err := call(method, path, token, body, "")
+		if err != nil {
+			fail(w, http.StatusBadGateway, "GitHub ist gerade nicht erreichbar.")
+			return false
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			for _, name := range []string{"Retry-After", "X-RateLimit-Remaining", "X-RateLimit-Reset"} {
+				if v := response.Header.Get(name); v != "" {
+					w.Header().Set(name, v)
+				}
+			}
+			fail(w, response.StatusCode, "GitHub hat mit "+strconv.Itoa(response.StatusCode)+" geantwortet.")
+			return false
+		}
+		if json.NewDecoder(io.LimitReader(response.Body, 5_000_000)).Decode(into) != nil {
+			fail(w, http.StatusBadGateway, "Die Antwort von GitHub war unverständlich.")
+			return false
+		}
+		return true
+	}
+	var issue struct {
+		Node string `json:"node_id"`
+		User struct {
+			ID int64 `json:"id"`
+		} `json:"user"`
+		Pull json.RawMessage `json:"pull_request"`
+	}
+	if !ask(http.MethodGet, path, nil, &issue) {
+		return
+	}
+	g.mutex.Lock()
+	own := g.login != nil && g.login.ID == issue.User.ID
+	g.mutex.Unlock()
+	if !own || issue.Pull != nil {
+		fail(w, http.StatusForbidden, "Löschen geht nur bei eigenen Einträgen.")
+		return
+	}
+	query, _ := json.Marshal(map[string]any{"query": "mutation($id:ID!){deleteIssue(input:{issueId:$id}){repository{id}}}", "variables": map[string]string{"id": issue.Node}})
+	var result struct {
+		Data struct {
+			Done *struct{} `json:"deleteIssue"`
+		} `json:"data"`
+		Errors []struct {
+			Type string `json:"type"`
+		} `json:"errors"`
+	}
+	if !ask(http.MethodPost, "/graphql", bytes.NewReader(query), &result) {
+		return
+	}
+	switch {
+	case result.Data.Done != nil && len(result.Errors) == 0:
+		answer(w, map[string]bool{"deleted": true})
+	case len(result.Errors) > 0 && result.Errors[0].Type == "RATE_LIMITED":
+		w.Header().Set("Retry-After", "60")
+		fail(w, http.StatusTooManyRequests, "GitHub nimmt gerade nichts mehr an.")
+	default:
+		answer(w, map[string]bool{"deleted": false})
+	}
 }
 
 // who fragt GitHub, zu wem der Token gehört, und merkt sich die Anmeldung.
