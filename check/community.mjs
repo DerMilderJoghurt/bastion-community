@@ -137,7 +137,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
     const state = load('state.json', { since: null, numbers: {}, refused: {} }), index = new Map(load('index.json', { entries: [] }).entries.map(e => [e.issue, e])), wishes = new Map(load('wishes.json', { wishes: [] }).wishes.map(w => [w.issue, w]));
     // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt. Was länger fehlt, holt der volle Lauf jede Stunde nach.
     const list = async since => (await github.issues(since)).filter(i => !i.pull_request && i.user).sort((a, b) => a.number - b.number);
-    state.reports ??= {}; state.hidden ??= {}; state.muted ??= [];
+    state.reports ??= {}; state.hidden ??= {}; state.wished ??= {}; state.muted ??= [];
     let all = await list(full || !state.since ? null : new Date(Date.parse(state.since) - 10 * Minute).toISOString()); if (!state.since) full = true;
     // Gesperrte Konten stehen in einem Issue dessen, dem das Repository gehört. Ändert sich die Liste, sind alle Einträge noch einmal dran.
     const admin = all.find(i => owner > 0 && i.user.id === owner && marker(i.body, 'admin', 20_000)), ids = admin ? [...new Set((marker(admin.body, 'admin', 20_000).muted ?? []).filter(n => Number.isSafeInteger(n) && n > 0 && n !== owner))].sort((a, b) => a - b) : full ? [] : state.muted;
@@ -152,7 +152,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         } catch (e) { if (!(e instanceof Refusal)) { log(`Issue ${issue.number}: ${e.stack}`); throw e; } await turnDown(issue, e.message); }
     }
     if (full) for (const map of [index, wishes]) for (const number of [...map.keys()]) if (!all.some(i => i.number === number)) { const gone = map.get(number); map.delete(number); if (gone.key) drop(gone); }
-    if (full) for (const map of [state.reports, state.hidden, state.refused]) for (const number of Object.keys(map)) if (!all.some(i => i.number === Number(number))) delete map[number];
+    if (full) for (const map of [state.reports, state.hidden, state.refused, state.wished]) for (const number of Object.keys(map)) if (!all.some(i => i.number === Number(number))) delete map[number];
 
     state.since = new Date(now).toISOString();
     const write = (path, value) => { const text = JSON.stringify(value, null, 1) + '\n'; if (files.read(path) !== text) files.write(path, text); };
@@ -233,6 +233,9 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         if (!old && [...wishes.values()].filter(w => w.authorId === issue.user.id && Math.abs(created - Date.parse(w.created)) < Day).length >= MaxWishesADay) { await turnDown(issue, `Mehr als ${MaxWishesADay} am Tag gehen nicht. Melde es morgen noch einmal.`); await github.close(issue.number); return; }
         wishes.set(issue.number, { issue: issue.number, kind, title, text, state: done ? 'done' : labels.has('geplant') ? 'planned' : 'open', up: issue.reactions?.['+1'] ?? 0, author: line(issue.user.login, 60), authorId: issue.user.id, created: issue.created_at, system: line(meta?.system ?? old?.system, 60), bastion: /^\d[\d.]{0,19}$/.test(meta?.bastion) ? meta.bastion : old?.bastion ?? '' });
         const label = kind === 'bug' ? 'Fehler' : 'Wunsch'; if (!labels.has(label)) await github.label(issue.number, label);
+        // Durch die Erwähnung schickt GitHub dem Besitzer eine E-Mail. Nur einmal je Issue, auch wenn es zwischendurch ausgeblendet war.
+        if (ownerName && !old && !state.wished[issue.number]) await github.comment(issue.number, `@${ownerName} ${kind === 'bug' ? 'Neuer Fehler gemeldet' : 'Neuer Wunsch'}. Den Stand setzt du in der Verwaltung oder hier mit den Etiketten „geplant“ und „fertig“.`);
+        state.wished[issue.number] = 1;
     }
 
     async function settle(issue, labels, label) { if (!labels.has(label)) await github.label(issue.number, label); if (labels.has(Refused)) await github.unlabel(issue.number, Refused); }

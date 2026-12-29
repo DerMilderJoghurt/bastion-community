@@ -21,7 +21,7 @@ In Bastion auf **Community → Teilen**. Dafür verbindet dein Admin unter **Ein
 
 ## Wünsche und Fehler
 
-In Bastion auf **Community → Wunsch oder Fehler melden**. Ein Daumen hoch an einem vorhandenen Eintrag hilft mehr als ein zweiter. Der Stand (offen, geplant, fertig) steht auch in Bastion.
+In Bastion auf **Community → Wunsch oder Fehler melden**. Ein Daumen hoch an einem vorhandenen Eintrag hilft mehr als ein zweiter. Der Stand (offen, geplant, fertig) steht auch in Bastion. Der Betreiber bekommt bei jedem neuen Eintrag eine Nachricht.
 
 ## Einen Eintrag melden
 

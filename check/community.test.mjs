@@ -146,3 +146,9 @@ test('Die höhere Grenze gilt nur für das Konto, dem das Repository gehört', a
     const of = u => w.index().filter(e => e.authorId === u.id).length; assert.equal(of(Anna), 60); assert.equal(of(Ben), 50); assert.match(w.said(w.find(120)), /Mehr als 50 neue Fassungen/);
     w.later(25 * 3600000); await w.run(true, Anna.id); assert.equal(of(Ben), 60); assert.ok(!w.labels(w.find(120)).includes('abgelehnt'));
 });
+
+test('Neue Wünsche und Fehler geben einmal Bescheid', async () => {
+    const w = world(), go = () => w.run(false, 900), i = w.add(Ben, wish('wish'), '[Wunsch] Dunkel'), b = w.add(Anna, wish('bug'), '[Fehler] Hängt'), asked = x => (w.said(x).match(/@chef/g) ?? []).length; await go(); await go();
+    assert.deepEqual([asked(i), asked(b)], [1, 1]); assert.match(w.said(i), /Neuer Wunsch/); assert.match(w.said(b), /Neuer Fehler/);
+    i.labels.push({ name: 'gesperrt' }); await go(); assert.equal(w.wishes().length, 1); i.labels = i.labels.filter(l => l.name !== 'gesperrt'); await go(); assert.equal(w.wishes().length, 2); assert.equal(asked(i), 1);
+});
