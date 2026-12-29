@@ -1,4 +1,18 @@
 {
  "about": "Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.",
- "wishes": []
+ "wishes": [
+  {
+   "issue": 10,
+   "kind": "wish",
+   "title": "Testwunsch",
+   "text": "Testwunsch",
+   "state": "open",
+   "up": 0,
+   "author": "DerMilderJoghurt",
+   "authorId": 163208385,
+   "created": "2026-12-29T21:46:00Z",
+   "system": "Testwunsch",
+   "bastion": "0.113.0"
+  }
+ ]
 }
