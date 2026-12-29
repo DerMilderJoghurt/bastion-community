@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib';
 
 export const Kinds = { script: 'Skript', workflow: 'Workflow', assignment: 'Zuweisung', job: 'Job', checkpackage: 'Check-Paket', snmp: 'SNMP-Vorlage', command: 'KI-Befehl', opnsense: 'OPNsense-Vorlage', mikrotik: 'MikroTik-Vorlage', programs: 'Programm-Konfiguration', patch: 'Patch-Richtlinie', fields: 'Eigene Felder', language: 'Übersetzung', view: 'Filtervorlage', message: 'Nachrichtentext', network: 'Netzwerkerkennung', bundle: 'Paket' };
 const Systems = ['windows', 'linux', 'macos', 'opnsense', 'mikrotik', 'snmp'];
-const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, KeepVersions = 30, MaxWishesADay = 5, HideAt = 3, Hour = 3_600_000, Day = 24 * Hour;
+const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, OwnerEntries = 5000, OwnerVersionsADay = 2000, KeepVersions = 30, MaxWishesADay = 5, HideAt = 3, Minute = 60_000, Hour = 60 * Minute, Day = 24 * Hour;
 const Guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, Hash = /^[0-9a-f]{64}$/;
 const Refused = 'abgelehnt', Locked = 'gesperrt';
 
@@ -117,12 +117,13 @@ function voices(issue, comments) {
  * Gleicht die Dateien mit den Issues ab. Mehrfach ausführen ändert nichts.
  * github = { issues(since), comments(nummer), label(nummer, name), unlabel(nummer, name), comment(nummer, text), close(nummer), blank(nummer) }
  * files = { read(pfad), write(pfad, text), remove(pfad) }
+ * owner = Konto-Id, der das Repository gehört. Für sie gelten höhere Grenzen, damit auch ganze Sammlungen hineinpassen.
  */
-export async function run({ github, files, patterns, now = Date.now(), full = false, log = console.log }) {
+export async function run({ github, files, patterns, now = Date.now(), full = false, owner = 0, log = console.log }) {
     const load = (path, empty) => { const t = files.read(path); return t ? JSON.parse(t) : empty; };
     const state = load('state.json', { since: null, numbers: {}, refused: {} }), index = new Map(load('index.json', { entries: [] }).entries.map(e => [e.issue, e])), wishes = new Map(load('wishes.json', { wishes: [] }).wishes.map(w => [w.issue, w]));
-    // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt.
-    const since = full || !state.since ? null : new Date(Date.parse(state.since) - 2 * Hour).toISOString(), all = (await github.issues(since)).filter(i => !i.pull_request && i.user).sort((a, b) => a.number - b.number);
+    // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt. Was länger fehlt, holt der volle Lauf jede Stunde nach.
+    const since = full || !state.since ? null : new Date(Date.parse(state.since) - 10 * Minute).toISOString(), all = (await github.issues(since)).filter(i => !i.pull_request && i.user).sort((a, b) => a.number - b.number);
     for (const issue of all) {
         const entry = marker(issue.body, 'entry'), wish = marker(issue.body, 'wish');
         try {
@@ -161,8 +162,8 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         if (blocked.length) { await turnDown(issue, `Darin steht etwas, das nicht öffentlich sein darf:\n${blocked.slice(0, 10).map(b => '- ' + b.replace(/[`<>@#]/g, ' ')).join('\n')}\n\nAlte Fassungen eines Issues bleiben auf GitHub sichtbar. War es echt, ändere das Kennwort oder den Schlüssel.`); await github.blank(issue.number); return; }
         const same = sha(JSON.stringify({ ...next, news: '', bastion: '' })), sent = Hash.test(meta.hash ?? '') ? meta.hash : '';
         if (old && old.same === same) { old.sent = sent; delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
-        const mine = [...index.values()].filter(e => e.authorId === author); if (!old && mine.length >= MaxEntries) refuse(`Mehr als ${MaxEntries} Einträge je Konto gehen nicht.`);
-        if (mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= MaxVersionsADay) refuse(`Mehr als ${MaxVersionsADay} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
+        const mine = [...index.values()].filter(e => e.authorId === author), [most, daily] = author === owner ? [OwnerEntries, OwnerVersionsADay] : [MaxEntries, MaxVersionsADay]; if (!old && mine.length >= most) refuse(`Mehr als ${most} Einträge je Konto gehen nicht.`);
+        if (mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= daily) refuse(`Mehr als ${daily} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
         // Die Nummer läuft auch nach einem Zurückziehen weiter.
         const number = Math.max(old?.version ?? 0, state.numbers[key] ?? 0) + 1, at = new Date(now).toISOString(), text = JSON.stringify({ ...next, version: number }), hash = sha(text);
         files.write(`entries/${key}.json`, text); files.write(`versions/${key}/${number}.json`, text); state.numbers[key] = number; delete state.refused[issue.number];

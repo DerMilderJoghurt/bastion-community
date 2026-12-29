@@ -3,14 +3,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, resolve, sep } from 'node:path';
 import { run } from './community.mjs';
 
-const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: api = 'https://api.github.com', FULL } = process.env, root = resolve(import.meta.dirname, '..');
+const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_OWNER_ID: owner, GITHUB_API_URL: api = 'https://api.github.com', FULL } = process.env, root = resolve(import.meta.dirname, '..');
 async function call(method, path, body) {
     for (let attempt = 1; ; attempt++) {
         const r = await fetch(`${api}/repos/${repo}${path}`, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: body && JSON.stringify(body) });
         if (r.ok) return r.status === 204 ? null : r.json();
         if (method === 'DELETE' && r.status === 404) return null;
-        if (attempt >= 4 || r.status < 500 && r.status !== 429) throw new Error(`${method} ${path}: ${r.status}`);
-        await new Promise(go => setTimeout(go, attempt * 3000));
+        // Bei vielen Einträgen auf einmal bremst GitHub und nennt die Wartezeit.
+        const pause = Number(r.headers.get('retry-after')) || 0, slow = r.status === 429 || r.status === 403 && pause > 0;
+        if (attempt >= 4 || r.status < 500 && !slow || pause > 120) throw new Error(`${method} ${path}: ${r.status}`);
+        await new Promise(go => setTimeout(go, Math.max(pause * 1000, attempt * 3000)));
     }
 }
 async function pages(path) { const list = []; for (let page = 1; ; page++) { const part = await call('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`); list.push(...part); if (part.length < 100) return list; } }
@@ -28,4 +30,4 @@ const files = {
     read: path => existsSync(place(path)) ? readFileSync(place(path), 'utf8') : null, remove: path => rmSync(place(path), { force: true }),
     write(path, text) { mkdirSync(dirname(place(path)), { recursive: true }); writeFileSync(place(path), text); },
 };
-console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), full: FULL === 'true' }));
+console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), full: FULL === 'true', owner: Number(owner) || 0 }));

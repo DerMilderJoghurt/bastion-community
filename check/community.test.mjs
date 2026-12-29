@@ -18,7 +18,7 @@ function world() {
         issues, comments, store, find, log, get now() { return now; }, later: ms => { now += ms; },
         add(user, text, title = 'x', more = {}) { const i = { number: issues.length + 1, user, title, body: text, state: 'open', labels: [], comments: 0, reactions: { '+1': 0 }, created_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString(), ...more }; issues.push(i); return i; },
         say(issue, user, text) { const list = comments.get(issue.number) ?? []; list.push({ id: list.length + 1, user, body: text }); comments.set(issue.number, list); issue.comments = list.length; },
-        run: (full = false) => run({ patterns, now, full, log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
+        run: (full = false, owner = 0) => run({ patterns, now, full, owner, log: t => log.push(t), files: { read: p => store.get(p) ?? null, write: (p, t) => store.set(p, t), remove: p => store.delete(p) }, github: {
             issues: async since => issues.filter(i => !since || i.updated_at >= since), comments: async n => comments.get(n) ?? [], label: async (n, l) => { find(n).labels.push({ name: l }); }, unlabel: async (n, l) => { find(n).labels = find(n).labels.filter(x => x.name !== l); },
             comment: async (n, t) => w.say(find(n), { id: 1, login: 'github-actions[bot]' }, t), close: async n => { find(n).state = 'closed'; }, blank: async n => { find(n).body = 'leer'; },
         } }),
@@ -111,3 +111,8 @@ test('Wünsche stehen getrennt, ihr Stand kommt nur aus Etiketten', async () => 
 test('Mehr als fünf Wünsche am Tag werden geschlossen', async () => { const w = world(); for (let n = 0; n < 7; n++) w.add(Anna, wish('wish'), `[Wunsch] Nummer ${n}`); w.add(Ben, wish('wish'), '[Wunsch] Ben'); await w.run(); assert.equal(w.wishes().length, 6); assert.deepEqual(w.issues.filter(i => i.state === 'closed').map(i => i.number), [6, 7]); });
 test('Ein Wunsch mit Schlüssel verschwindet', async () => { const w = world(), i = w.add(Anna, wish('wish', "Mein Token = 'abcdefgh123' geht nicht"), '[Wunsch] x'); await w.run(); assert.equal(w.wishes().length, 0); assert.equal(i.body, 'leer'); assert.equal(i.state, 'closed'); });
 test('Andere Issues bleiben unberührt', async () => { const w = world(), i = w.add(Ben, 'Hallo <!-- bastion:entry {} -->', 'Frage'); await w.run(); assert.equal(w.labels(i).length, 0); assert.equal(w.comments.size, 0); });
+test('Die höhere Grenze gilt nur für das Konto, dem das Repository gehört', async () => {
+    const w = world(); for (let n = 1; n <= 60; n++) w.add(Anna, body(content(Id(n)))); for (let n = 101; n <= 160; n++) w.add(Ben, body(content(Id(n)))); await w.run(false, Anna.id);
+    const of = u => w.index().filter(e => e.authorId === u.id).length; assert.equal(of(Anna), 60); assert.equal(of(Ben), 50); assert.match(w.said(w.find(120)), /Mehr als 50 neue Fassungen/);
+    w.later(25 * 3600000); await w.run(true, Anna.id); assert.equal(of(Ben), 60); assert.ok(!w.labels(w.find(120)).includes('abgelehnt'));
+});
