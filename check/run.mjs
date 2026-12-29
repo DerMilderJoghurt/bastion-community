@@ -29,11 +29,11 @@ if (FULL === 'true') {
 }
 /** Nur Ergebnisse des Laufs, nie der Lauf selbst. */
 function place(path) {
-    if (!/^(?:(?:index|wishes|state|notice)\.json|entries\/\d+\/[0-9a-f-]{36}\.json|versions\/\d+\/[0-9a-f-]{36}\/\d+\.json)$/.test(path)) throw new Error(`Unerlaubter Pfad: ${path}`);
+    if (!/^(?:(?:index|wishes|state|notice|categories|systems)\.json|entries\/\d+\/[0-9a-f-]{36}\.json|versions\/\d+\/[0-9a-f-]{36}\/\d+\.json)$/.test(path)) throw new Error(`Unerlaubter Pfad: ${path}`);
     const full = resolve(root, path); if (!full.startsWith(root + sep)) throw new Error(`Unerlaubter Pfad: ${path}`); return full;
 }
 const files = {
     read: path => existsSync(place(path)) ? readFileSync(place(path), 'utf8') : null, remove: path => rmSync(place(path), { force: true }),
     write(path, text) { mkdirSync(dirname(place(path)), { recursive: true }); writeFileSync(place(path), text); },
 };
-console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), full: FULL === 'true', owner: Number(owner) || 0, ownerName }));
+console.log(await run({ github, files, patterns: JSON.parse(readFileSync(resolve(import.meta.dirname, 'patterns.json'), 'utf8')), categories: JSON.parse(readFileSync(resolve(import.meta.dirname, 'categories.json'), 'utf8')).categories, systems: JSON.parse(readFileSync(resolve(import.meta.dirname, 'systems.json'), 'utf8')).systems, full: FULL === 'true', owner: Number(owner) || 0, ownerName }));

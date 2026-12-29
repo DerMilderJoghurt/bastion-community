@@ -1,0 +1,11 @@
+{
+  "about": "Systeme in der Community. Diese gibt es immer, Bastion kennt sie fest. Weitere legt an, wer teilt, alle zusammen stehen in systems.json. key bleibt für immer gleich.",
+  "systems": [
+    { "key": "windows", "de": "Windows", "en": "Windows", "aliases": ["Microsoft Windows", "Win"] },
+    { "key": "linux", "de": "Linux", "en": "Linux", "aliases": [] },
+    { "key": "macos", "de": "macOS", "en": "macOS", "aliases": ["Mac", "Mac OS", "OS X", "Apple macOS"] },
+    { "key": "opnsense", "de": "OPNsense", "en": "OPNsense", "aliases": [] },
+    { "key": "mikrotik", "de": "MikroTik", "en": "MikroTik", "aliases": ["RouterOS", "MikroTik RouterOS"] },
+    { "key": "snmp", "de": "SNMP-Geräte", "en": "SNMP devices", "aliases": ["SNMP", "SNMP-Gerät"] }
+  ]
+}

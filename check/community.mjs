@@ -125,6 +125,66 @@ function adjust(raw, comments, owner) {
     return next;
 }
 
+// ---------- Kategorien und Systeme ----------
+// Mitgeliefert sind check/categories.json und check/systems.json. Dazu kommen die, die jemand beim Teilen anlegt. Beides zusammen steht in categories.json und systems.json, danach richten sich Bastion und die Verwaltung.
+const MaxNames = 300, NamesEach = 20, MaxSystems = 12;
+
+/** Name einer Kategorie oder eines Systems, wie er gespeichert wird. Leer = geht nicht. */
+export function categoryText(name, most = 40) { const n = typeof name === 'string' ? name.normalize('NFC').replace(/\s+/g, ' ').trim() : ''; return /^[\p{L}\p{N} \-_&+./()]{2,}$/u.test(n) && [...n].length <= most && /\p{L}/u.test(n) ? n : ''; }
+/** Schlüssel zu einem Schlüssel oder Namen. null = kennt die Liste nicht. */
+export function categoryOf(name, list) { const n = typeof name === 'string' ? name.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase() : ''; return n ? list.find(c => [c.key, c.name, c.en, ...c.aliases ?? []].some(x => x?.toLowerCase() === n))?.key ?? null : null; }
+/** Neuer Schlüssel. Er bleibt, auch wenn das Ding später anders heißt. */
+function keyFor(name, taken) {
+    const plain = name.toLowerCase().replace(/[äöüß]/g, c => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]).normalize('NFD').replace(/[^a-z0-9]+/g, c => /^\p{M}+$/u.test(c) ? '' : '-').replace(/^-+|-+$/g, '').slice(0, 40) || `k-${sha(name.toLowerCase()).slice(0, 8)}`;
+    let key = plain; for (let n = 2; taken.has(key); n++) key = `${plain}-${n}`; return key;
+}
+/**
+ * Führt alles zusammen. own = angelegt beim Teilen, [{ key, name, by }]. word = was der Besitzer des Repositorys bestimmt:
+ * names = { Schlüssel: neuer Name }, into = { Schlüssel: Schlüssel, in den er aufgeht, leer = gelöscht }, add = Namen, die er selbst angelegt hat. locked: Die mitgelieferten bleiben, wie sie sind.
+ */
+function nameBook(fixed, own, word, owner, { locked = false, most = 40 } = {}) {
+    const textOf = v => categoryText(v, most);
+    const dict = v => new Map(isObject(v) ? Object.entries(v).slice(0, 1000).filter(([k, x]) => typeof x === 'string' && !(locked && fixed.some(c => c.key === k))) : []), names = new Map([...dict(word?.names)].map(([k, v]) => [k, textOf(v)]).filter(x => x[1])), into = dict(word?.into), add = (Array.isArray(word?.add) ? word.add : []).map(textOf).filter(Boolean).slice(0, MaxNames);
+    const all = new Map([...fixed.map(c => [c.key, { key: c.key, name: c.de, en: c.en, aliases: c.aliases, words: c.words ?? [] }]), ...own.map(c => [c.key, { key: c.key, name: c.name, en: '', aliases: [], words: [] }])]);
+    const end = key => { for (let i = 0; i < 20 && into.has(key); i++) key = into.get(key); return all.has(key) && !into.has(key) ? key : ''; };
+    const old = c => [c.key, c.name, c.en, ...c.aliases, names.get(c.key)].filter(Boolean);
+    const live = () => [...all.values()].filter(c => end(c.key) === c.key).map(c => {
+        const name = names.get(c.key) ?? c.name, parts = [...all.values()].filter(x => x !== c && end(x.key) === c.key), seen = new Set([name.toLowerCase()]);
+        return { key: c.key, name, en: name === c.name ? c.en : '', aliases: [...names.has(c.key) ? old(c) : c.aliases, ...parts.flatMap(old)].filter(a => a !== c.key && !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase())), words: [...new Set([c, ...parts].flatMap(x => x.words))] };
+    });
+    const book = {
+        end, live,
+        /** Im Verzeichnis steht bei mitgelieferten der Schlüssel, bei anderen der Name. */
+        shown(text) { const key = end(categoryOf(text, live()) ?? ''); return !key || fixed.some(c => c.key === key) ? key : live().find(c => c.key === key).name; },
+        /** Die Liste für alle, mitgelieferte zuerst. */
+        listed(used) {
+            const there = new Set([...fixed, ...book.kept(used)].map(c => c.key)), list = live().filter(c => there.has(c.key)).map(c => ({ ...c, count: used.get(c.key) ?? 0 })), first = c => fixed.some(f => f.key === c.key);
+            return [...list.filter(first), ...list.filter(c => !first(c)).sort((a, b) => a.name.localeCompare(b.name, 'de'))];
+        },
+        /** Schlüssel zu dem, was jemand gewählt oder eingetippt hat. Legt an, was es noch nicht gibt. */
+        find(text, by) {
+            const known = categoryOf(text, live()); if (known !== null) return known;
+            const name = textOf(text); if (!name || [...all.values()].some(c => old(c).some(n => n.toLowerCase() === name.toLowerCase()))) return '';
+            if (live().length >= MaxNames || by !== owner && own.filter(c => c.by === by).length >= NamesEach) return '';
+            const key = keyFor(name, new Set([...all.keys(), ...into.keys()])); own.push({ key, name, by }); all.set(key, { key, name, en: '', aliases: [], words: [] }); return key;
+        },
+        /** Was niemand mehr benutzt, fällt weg. Was der Besitzer umbenannt, zusammengelegt oder selbst angelegt hat, bleibt. */
+        kept: used => own.filter(c => used.has(c.key) || names.has(c.key) || into.has(c.key) || [...into.values()].includes(c.key) || add.some(n => n.toLowerCase() === c.name.toLowerCase())),
+    };
+    for (const name of add) book.find(name, owner);
+    return book;
+}
+/** Punkte je Kategorie: Jedes Wort zählt je Stelle einmal, im Namen 3, in Beschreibung oder Tags 2, im Skript 1. */
+function scores({ name = '', tags = [], description = '', script = '' }, list) {
+    const places = [[3, name], [2, [description, ...tags].join('\n')], [1, script]].map(([weight, text]) => [weight, String(text).toLowerCase()]);
+    return list.map(c => { const words = c.words.map(w => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u')); return [c.key, places.reduce((sum, [weight, text]) => sum + weight * words.filter(w => w.test(text)).length, 0)]; });
+}
+/** Vorschlag ab 3 Punkten, bei Gleichstand keiner. chosen = was gewählt ist: Dann gibt es ihn nur, wenn er mindestens 3 Punkte davor liegt. */
+export function suggest(entry, list, chosen) {
+    const all = scores(entry, list), [first, second] = [...all].sort((a, b) => b[1] - a[1]); if (!first || first[1] < 3 || second?.[1] === first[1]) return '';
+    return chosen === undefined || first[0] !== chosen && first[1] - (all.find(c => c[0] === chosen)?.[1] ?? 0) >= 3 ? first[0] : '';
+}
+
 // ---------- Ablauf ----------
 
 /**
@@ -133,7 +193,7 @@ function adjust(raw, comments, owner) {
  * files = { read(pfad), write(pfad, text), remove(pfad) }
  * owner = Konto-Id, der das Repository gehört. Für sie gelten höhere Grenzen, damit auch ganze Sammlungen hineinpassen. ownerName wird bei einer Meldung erwähnt.
  */
-export async function run({ github, files, patterns, now = Date.now(), full = false, owner = 0, ownerName = '', log = console.log }) {
+export async function run({ github, files, patterns, categories, systems, now = Date.now(), full = false, owner = 0, ownerName = '', log = console.log }) {
     const load = (path, empty) => { const t = files.read(path); return t ? JSON.parse(t) : empty; };
     const state = load('state.json', { since: null, numbers: {}, refused: {} }), index = new Map(load('index.json', { entries: [] }).entries.map(e => [e.issue, e])), wishes = new Map(load('wishes.json', { wishes: [] }).wishes.map(w => [w.issue, w]));
     // Die Zeit wird ein Stück zurückgestellt, damit nichts zwischen zwei Läufe fällt. Was länger fehlt, holt der volle Lauf jede Stunde nach.
@@ -146,6 +206,10 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
     const muted = new Set(state.muted);
     // Eine Ankündigung steht als Kommentar im selben Issue.
     if (admin) { const n = ownWord(admin.comments > 0 ? await github.comments(admin.number) : [], owner, 'notice'); state.notice = n && block(n.text, 1000) ? { text: block(n.text, 1000), at: n.at, until: /^\d{4}-\d\d-\d\d$/.test(n.until) ? n.until : '' } : null; } else if (full) state.notice = null;
+    // Auch Kategorien und Systeme ordnet er dort.
+    state.categories ??= []; state.systems ??= []; state.order ??= {};
+    if (admin || full) { const said = admin?.comments > 0 ? await github.comments(admin.number) : []; for (const k of ['categories', 'systems']) { const o = ownWord(said, owner, k); state.order[k] = o && { names: o.names, into: o.into, add: o.add }; } }
+    const book = nameBook(categories, state.categories, state.order.categories, owner), systemBook = nameBook(systems, state.systems, state.order.systems, owner, { locked: true, most: 30 });
     let cleared = 0;
     for (const issue of all) {
         const entry = marker(issue.body, 'entry'), wish = marker(issue.body, 'wish');
@@ -159,6 +223,13 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
 
     state.since = new Date(now).toISOString();
     const write = (path, value) => { const text = JSON.stringify(value, null, 1) + '\n'; if (files.read(path) !== text) files.write(path, text); };
+    // Beides steht nur im Verzeichnis, nicht in der Datei des Eintrags. So bleibt die Fassung gleich.
+    // Umbenannt, zusammengelegt und gelöscht wird auch bei Einträgen, die dieser Lauf nicht angefasst hat.
+    const used = new Map(), usedOn = new Map(), count = (map, key) => { if (key) map.set(key, (map.get(key) ?? 0) + 1); };
+    for (const e of index.values()) { e.category = book.end(e.category); e.suggested = book.end(e.suggested); if (e.suggested === e.category) e.suggested = ''; e.systems = [...new Set(e.systems.map(systemBook.shown).filter(Boolean))]; count(used, e.category); for (const s of e.systems) count(usedOn, systemBook.find(s, owner)); }
+    state.categories = book.kept(used); state.systems = systemBook.kept(usedOn);
+    write('categories.json', { about: 'Alle Kategorien, auch die beim Teilen angelegten. key bleibt gleich. Schreibt nur der Workflow.', categories: book.listed(used) });
+    write('systems.json', { about: 'Alle Systeme, auch die beim Teilen angelegten. key bleibt gleich. Schreibt nur der Workflow.', systems: systemBook.listed(usedOn).map(({ words, ...s }) => s) });
     write('index.json', { about: 'Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.', entries: [...index.values()].sort((a, b) => a.issue - b.issue) });
     write('wishes.json', { about: 'Schreibt nur der Workflow. Änderungen von Hand überschreibt der nächste Lauf.', wishes: [...wishes.values()].sort((a, b) => a.issue - b.issue) });
     write('notice.json', { about: 'Ankündigung für die Seite Community in Bastion. until = letzter Tag, leer = ohne Ende. Schreibt nur der Workflow.', ...(state.notice ?? { text: '', at: '', until: '' }) });
@@ -184,12 +255,16 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         const taken = [...index.values()].find(e => e.id === next.id && e.issue !== issue.number); if (taken) refuse(taken.authorId === author ? `Diesen Eintrag gibt es schon in #${taken.issue}.` : 'Diese Kennung gehört schon zum Eintrag von jemand anderem.');
         if (old && old.id !== next.id) refuse('Aus einem Eintrag lässt sich kein anderer machen. Teile ihn neu.');
         if (old && old.kind !== next.kind) refuse('Die Art eines Eintrags lässt sich nicht ändern. Teile ihn neu.');
+        // Die Kategorie steht oben im Eintrag, bei Skripten aus der 0.112.0 noch im Inhalt. Leer = keine, auch wenn der Name nicht geht oder die Grenze erreicht ist. Hat der Besitzer des Repositorys die Kategorie bestimmt, gibt es keinen Hinweis mehr.
+        // Selbst angelegte Systeme stehen nur im Verzeichnis. In der Datei des Eintrags bleiben die festen, sonst kämen ältere Versionen von Bastion damit nicht zurecht.
+        const on = [...new Set((Array.isArray(sentIn.systems) ? sentIn.systems : []).slice(0, 50).map(s => systemBook.find(s, author)).filter(Boolean))].slice(0, MaxSystems);
+        const about = { ...next, script: next.kind === 'script' && isObject(next.content.definition) ? block(next.content.definition.script, 200_000) : '' }, over = override(comments, owner)?.category, chosen = typeof over === 'string', category = book.find(chosen ? over : 'category' in sentIn ? sentIn.category : next.kind === 'script' ? next.content.category : '', chosen ? owner : author), suggested = !chosen ? suggest(about, book.live(), category) : '';
         // Empfohlen und geprüft bestimmt nur, wem das Repository gehört. Geprüft gilt dem Inhalt: Schickt der Verfasser einen anderen, fällt es weg.
         const pinned = labels.has(Pinned), approval = ownWord(comments, owner, 'checked');
         const { blocked, risky, risks } = inspect(next, patterns);
         if (blocked.length) { await turnDown(issue, `Darin steht etwas, das nicht öffentlich sein darf:\n${blocked.slice(0, 10).map(b => '- ' + b.replace(/[`<>@#]/g, ' ')).join('\n')}\n\nAlte Fassungen eines Issues bleiben auf GitHub sichtbar. War es echt, ändere das Kennwort oder den Schlüssel.`); await github.blank(issue.number); return; }
         const print = e => sha(JSON.stringify({ ...e, news: '', bastion: '' })), same = print(next), base = print(plain), sent = Hash.test(meta.hash ?? '') ? meta.hash : '';
-        if (old && old.same === same) { old.base ??= base; old.sent = sent; Object.assign(old, { risky, risks, pinned, checked: old.base === approval?.base ? approval.at : '' }); delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
+        if (old && old.same === same) { old.base ??= base; old.sent = sent; Object.assign(old, { systems: on, category, suggested, risky, risks, pinned, checked: old.base === approval?.base ? approval.at : '' }); delete state.refused[issue.number]; await settle(issue, labels, Kinds[next.kind]); return; }
         const hidden = state.hidden[issue.number], back = !old && hidden?.same === same && hidden.key === key ? hidden : null, adjusted = old?.base === base;
         const mine = [...index.values()].filter(e => e.authorId === author), [most, daily] = author === owner ? [OwnerEntries, OwnerVersionsADay] : [MaxEntries, MaxVersionsADay]; if (!old && mine.length >= most) refuse(`Mehr als ${most} Einträge je Konto gehen nicht.`);
         if (!back && !adjusted && mine.flatMap(e => e.versions).filter(v => now - Date.parse(v.at) < Day).length >= daily) refuse(`Mehr als ${daily} neue Fassungen am Tag gehen nicht. Teile ihn morgen noch einmal.`);
@@ -198,7 +273,7 @@ export async function run({ github, files, patterns, now = Date.now(), full = fa
         const number = back?.version ?? Math.max(old?.version ?? 0, state.numbers[key] ?? 0) + 1, at = back?.changed ?? new Date(now).toISOString(), text = JSON.stringify({ ...next, version: number }), hash = sha(text);
         files.write(`entries/${key}.json`, text); files.write(`versions/${key}/${number}.json`, text); state.numbers[key] = number; delete state.refused[issue.number]; delete state.hidden[issue.number];
         const versions = [{ number, at, news: next.news, hash, bastion: next.bastion }, ...(old?.versions ?? [])]; for (const v of versions.splice(KeepVersions)) files.remove(`versions/${key}/${v.number}.json`);
-        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: next.systems, tags: next.tags, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, risks, pinned, checked: base === approval?.base ? approval.at : '', same, base });
+        index.set(issue.number, { key, id: next.id, kind: next.kind, name: next.name, description: next.description, vendor: next.vendor, systems: on, tags: next.tags, category, suggested, author: line(issue.user.login, 60), authorId: author, version: number, hash, bastion: next.bastion, news: next.news, issue: issue.number, created: (old ?? back)?.created ?? at, changed: at, up, works, versions, parts: next.parts.map(p => p.kind), reports, sent, risky, risks, pinned, checked: base === approval?.base ? approval.at : '', same, base });
         log(`Issue ${issue.number}: ${next.kind} ${key}, Fassung ${number}`); await settle(issue, labels, Kinds[next.kind]);
     }
 
