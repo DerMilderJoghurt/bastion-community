@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib';
 
 export const Kinds = { script: 'Skript', workflow: 'Workflow', assignment: 'Zuweisung', job: 'Job', checkpackage: 'Check-Paket', snmp: 'SNMP-Vorlage', command: 'KI-Befehl', opnsense: 'OPNsense-Vorlage', mikrotik: 'MikroTik-Vorlage', programs: 'Programm-Konfiguration', patch: 'Patch-Richtlinie', fields: 'Eigene Felder', language: 'Übersetzung', view: 'Filtervorlage', message: 'Nachrichtentext', network: 'Netzwerkerkennung', bundle: 'Paket' };
 const Systems = ['windows', 'linux', 'macos', 'opnsense', 'mikrotik', 'snmp'];
-const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 15, KeepVersions = 30, MaxWishesADay = 5, HideAt = 3, Hour = 3_600_000, Day = 24 * Hour;
+const MaxBytes = 3_000_000, MaxParts = 40, MaxPieces = 60, MaxEntries = 200, MaxVersionsADay = 50, KeepVersions = 30, MaxWishesADay = 5, HideAt = 3, Hour = 3_600_000, Day = 24 * Hour;
 const Guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, Hash = /^[0-9a-f]{64}$/;
 const Refused = 'abgelehnt', Locked = 'gesperrt';
 
