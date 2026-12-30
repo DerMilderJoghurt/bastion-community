@@ -1,5 +1,5 @@
 {
- "since": "2026-12-30T01:13:40.476Z",
+ "since": "2026-12-30T01:15:38.048Z",
  "numbers": {
   "163208385/d67eb8b2-df5b-8181-a700-3e9609a6795e": 1,
   "163208385/d1ce4c8a-451b-8f2d-a3f9-05dbd1140ec4": 1,
@@ -9,9 +9,7 @@
  "reports": {},
  "hidden": {},
  "muted": [],
- "wished": {
-  "11": 1
- },
+ "wished": {},
  "notice": null,
  "categories": [],
  "systems": [],
